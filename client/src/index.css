@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Outfit', 'Inter', system-ui, -apple-system, sans-serif;
+  }
+}
+
+/* Smooth hero slideshow */
+@keyframes heroSlide {
+  0%, 16% { transform: translateX(0%); }
+  20%, 36% { transform: translateX(-100%); }
+  40%, 56% { transform: translateX(-200%); }
+  60%, 76% { transform: translateX(-300%); }
+  80%, 96% { transform: translateX(-400%); }
+  100% { transform: translateX(0%); }
+}
+
+.animate-hero-slide {
+  animation: heroSlide 24s infinite ease-in-out;
+}

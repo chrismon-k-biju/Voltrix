@@ -1,0 +1,13 @@
+{
+  "name": "voltrix-turf-booking",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VolTrix Turf Booking Platform (React.js + Express + MongoDB)",
+  "scripts": {
+    "dev:client": "npm --prefix client run dev",
+    "dev:server": "npm --prefix server start",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix server start",
+    "install:all": "npm --prefix client install && npm --prefix server install"
+  }
+}

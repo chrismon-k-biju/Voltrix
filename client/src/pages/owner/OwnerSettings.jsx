@@ -1,20 +1,46 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useData } from '../../context/DataContext';
 import { CheckCircle2 } from 'lucide-react';
 
 export default function OwnerSettings() {
   const { user, updateCurrentUser } = useAuth();
-  const [form, setForm] = useState({
-    name: user?.name || 'Turf Owner',
-    phone: user?.phone || '9876543211',
-    upiPayoutId: 'owner@okaxis',
-    emailAlerts: true
+  const { updateUser } = useData();
+  const storageKey = `voltrix_owner_settings_${user?._id || 'default'}`;
+
+  const [form, setForm] = useState(() => {
+    let savedPrefs = {};
+    try {
+      savedPrefs = JSON.parse(localStorage.getItem(storageKey) || '{}');
+    } catch {
+      savedPrefs = {};
+    }
+    return {
+      name: user?.name || 'Turf Owner',
+      phone: user?.phone || '9876543211',
+      upiPayoutId: savedPrefs.upiPayoutId || 'owner@okaxis',
+      emailAlerts: savedPrefs.emailAlerts ?? true
+    };
   });
   const [saved, setSaved] = useState(false);
 
-  const handleSubmit = (e) => {
+  useEffect(() => {
+    if (user) {
+      setForm((prev) => ({ ...prev, name: user.name || prev.name, phone: user.phone || prev.phone }));
+    }
+  }, [user]);
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    updateCurrentUser({ name: form.name, phone: form.phone });
+    const profileUpdates = { name: form.name.trim(), phone: form.phone.trim() };
+    updateCurrentUser(profileUpdates);
+    if (user?._id) {
+      await updateUser(user._id, profileUpdates);
+    }
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({ upiPayoutId: form.upiPayoutId.trim(), emailAlerts: form.emailAlerts })
+    );
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
   };

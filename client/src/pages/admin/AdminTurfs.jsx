@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
-import { Plus, Edit3, Power, X } from 'lucide-react';
+import { Plus, Edit3, Power, X, CheckCircle2, XCircle, Sparkles, FileCheck2 } from 'lucide-react';
 
 export default function AdminTurfs() {
-  const { turfs, addTurf, updateTurf, deactivateTurf } = useData();
+  const { turfs, addTurf, updateTurf, deactivateTurf, logAdminAction } = useData();
+  const [filterTab, setFilterTab] = useState('all'); // 'all' | 'pending' | 'approved' | 'rejected'
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState({
@@ -12,6 +13,15 @@ export default function AdminTurfs() {
     type: 'Football',
     standardRate: 1000,
     description: ''
+  });
+
+  const pendingCount = turfs.filter((t) => t.approvalStatus === 'Pending').length;
+
+  const visibleTurfs = turfs.filter((t) => {
+    if (filterTab === 'pending') return t.approvalStatus === 'Pending';
+    if (filterTab === 'approved') return t.approvalStatus !== 'Pending' && t.approvalStatus !== 'Rejected' && t.status !== 'Inactive';
+    if (filterTab === 'rejected') return t.approvalStatus === 'Rejected' || t.status === 'Inactive';
+    return true;
   });
 
   const openAdd = () => {
@@ -32,6 +42,22 @@ export default function AdminTurfs() {
     setModalOpen(true);
   };
 
+  const handleApprove = async (turf) => {
+    await updateTurf(turf._id, { approvalStatus: 'Approved', status: 'Active' });
+    logAdminAction('Approved Venue', turf.name, `Verified doc ${turf.verificationInfo?.documentRef || 'N/A'}`);
+  };
+
+  const handleReject = async (turf) => {
+    await updateTurf(turf._id, { approvalStatus: 'Rejected', status: 'Inactive' });
+    logAdminAction('Rejected Venue', turf.name, 'Listing rejected during verification');
+  };
+
+  const handleToggleFeatured = async (turf) => {
+    const next = !turf.featured;
+    await updateTurf(turf._id, { featured: next });
+    logAdminAction(next ? 'Featured Venue' : 'Unfeatured Venue', turf.name, 'Updated homepage/venues banner');
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     const payload = {
@@ -42,7 +68,13 @@ export default function AdminTurfs() {
     if (editingId) {
       await updateTurf(editingId, payload);
     } else {
-      await addTurf({ ...payload, photos: ['/images/download-1.jpeg'], amenities: ['Parking', 'Floodlights'], status: 'Active' });
+      await addTurf({
+        ...payload,
+        approvalStatus: 'Approved',
+        photos: ['/images/download-1.jpeg'],
+        amenities: ['Parking', 'Floodlights'],
+        status: 'Active'
+      });
     }
     setModalOpen(false);
   };
@@ -50,7 +82,7 @@ export default function AdminTurfs() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h2 className="text-2xl font-bold text-gray-900">Turf & Slot Management</h2>
+        <h2 className="text-2xl font-bold text-gray-900">Turf Onboarding & Verification</h2>
         <button
           onClick={openAdd}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 text-white text-sm font-semibold hover:bg-emerald-800 cursor-pointer"
@@ -59,52 +91,132 @@ export default function AdminTurfs() {
         </button>
       </div>
 
+      {/* Verification Filter Tabs */}
+      <div className="flex flex-wrap gap-2">
+        {[
+          { id: 'all', label: `All (${turfs.length})` },
+          { id: 'pending', label: `Pending Verification (${pendingCount})` },
+          { id: 'approved', label: 'Approved & Live' },
+          { id: 'rejected', label: 'Rejected / Suspended' }
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setFilterTab(t.id)}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer transition ${
+              filterTab === t.id
+                ? 'bg-emerald-700 text-white'
+                : 'bg-white text-gray-600 border hover:bg-gray-50'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {turfs.map((turf) => (
+        {visibleTurfs.map((turf) => (
           <div key={turf._id} className="bg-white rounded-xl shadow-xs border border-gray-100 overflow-hidden flex flex-col">
-            <img
-              src={turf.photos?.[0] || '/images/turf-life.jpeg'}
-              alt={turf.name}
-              onError={(e) => { e.currentTarget.src = '/images/turf-life.jpeg'; }}
-              className="h-44 w-full object-cover"
-            />
-            <div className="p-5 flex-1 flex flex-col justify-between">
+            <div className="relative">
+              <img
+                src={turf.photos?.[0] || '/images/turf-life.jpeg'}
+                alt={turf.name}
+                onError={(e) => { e.currentTarget.src = '/images/turf-life.jpeg'; }}
+                className="h-44 w-full object-cover"
+              />
+              {turf.featured && (
+                <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400 text-amber-950 text-[11px] font-bold">
+                  <Sparkles className="w-3 h-3" /> Featured
+                </span>
+              )}
+            </div>
+            <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="font-bold text-gray-900">{turf.name}</h3>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
-                      turf.status === 'Inactive' ? 'bg-gray-200 text-gray-600' : 'bg-emerald-100 text-emerald-700'
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                      turf.approvalStatus === 'Pending'
+                        ? 'bg-amber-100 text-amber-800'
+                        : turf.approvalStatus === 'Rejected' || turf.status === 'Inactive'
+                        ? 'bg-red-100 text-red-700'
+                        : 'bg-emerald-100 text-emerald-700'
                     }`}
                   >
-                    {turf.status || 'Active'}
+                    {turf.approvalStatus === 'Pending'
+                      ? 'Pending'
+                      : turf.approvalStatus === 'Rejected'
+                      ? 'Rejected'
+                      : turf.status || 'Active'}
                   </span>
                 </div>
                 <p className="text-xs text-gray-500 mt-1">{turf.location} • {turf.type}</p>
                 <p className="text-sm font-bold text-emerald-700 mt-2">₹{turf.standardRate || turf.basePrice}/hr</p>
-              </div>
-              <div className="flex gap-2 mt-4 pt-3 border-t">
-                <button
-                  onClick={() => openEdit(turf)}
-                  className="flex-1 inline-flex items-center justify-center gap-1 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-xs font-semibold cursor-pointer"
-                >
-                  <Edit3 className="w-3.5 h-3.5" /> Edit
-                </button>
-                {turf.status === 'Inactive' ? (
-                  <button
-                    onClick={() => updateTurf(turf._id, { status: 'Active' })}
-                    className="flex-1 inline-flex items-center justify-center gap-1 py-2 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold cursor-pointer"
-                  >
-                    <Power className="w-3.5 h-3.5" /> Activate
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => deactivateTurf(turf._id)}
-                    className="flex-1 inline-flex items-center justify-center gap-1 py-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 text-xs font-semibold cursor-pointer"
-                  >
-                    <Power className="w-3.5 h-3.5" /> Deactivate
-                  </button>
+
+                {turf.verificationInfo && (
+                  <div className="mt-3 p-2.5 rounded-lg bg-gray-50 border text-[11px] text-gray-600 space-y-0.5">
+                    <p className="font-semibold text-gray-700 flex items-center gap-1">
+                      <FileCheck2 className="w-3.5 h-3.5 text-emerald-600" /> Verification Details
+                    </p>
+                    <p>Doc Ref: <span className="font-mono">{turf.verificationInfo.documentRef}</span></p>
+                    <p>Bank/UPI: <span className="font-mono">{turf.verificationInfo.bankUpi}</span></p>
+                  </div>
                 )}
+              </div>
+
+              <div className="space-y-2 pt-3 border-t">
+                {turf.approvalStatus === 'Pending' && (
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => handleApprove(turf)}
+                      className="flex-1 inline-flex items-center justify-center gap-1 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                    </button>
+                    <button
+                      onClick={() => handleReject(turf)}
+                      className="flex-1 inline-flex items-center justify-center gap-1 py-2 rounded-lg bg-red-600 text-white hover:bg-red-700 text-xs font-semibold cursor-pointer"
+                    >
+                      <XCircle className="w-3.5 h-3.5" /> Reject
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => openEdit(turf)}
+                    className="flex-1 inline-flex items-center justify-center gap-1 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-xs font-semibold cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" /> Edit
+                  </button>
+                  <button
+                    onClick={() => handleToggleFeatured(turf)}
+                    className={`flex-1 inline-flex items-center justify-center gap-1 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+                      turf.featured ? 'bg-amber-100 text-amber-900' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" /> {turf.featured ? 'Unfeature' : 'Feature'}
+                  </button>
+                  {turf.status === 'Inactive' ? (
+                    <button
+                      onClick={() => handleApprove(turf)}
+                      className="px-2.5 py-2 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold cursor-pointer"
+                      title="Activate"
+                    >
+                      <Power className="w-3.5 h-3.5" />
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        deactivateTurf(turf._id);
+                        logAdminAction('Suspended Venue', turf.name, 'Deactivated venue listing');
+                      }}
+                      className="px-2.5 py-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 text-xs font-semibold cursor-pointer"
+                      title="Suspend"
+                    >
+                      <Power className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>

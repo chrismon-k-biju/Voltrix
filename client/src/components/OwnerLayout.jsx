@@ -25,15 +25,27 @@ const NAV_ITEMS = [
 ];
 
 export default function OwnerLayout() {
-  const { setShowLogoutModal } = useAuth();
+  const { user, setShowLogoutModal } = useAuth();
   const { turfs } = useData();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [selectedTurfId, setSelectedTurfId] = useState(turfs[0]?._id || '');
 
-  const activeTurf = turfs.find((t) => t._id === selectedTurfId) || turfs[0] || null;
+  const visibleTurfs =
+    user?.role === 'admin'
+      ? turfs
+      : turfs.filter((t) => !t.ownerId || t.ownerId === user?._id);
+
+  const [selectedTurfId, setSelectedTurfId] = useState(visibleTurfs[0]?._id || '');
+
+  const activeTurf = visibleTurfs.find((t) => t._id === selectedTurfId) || visibleTurfs[0] || null;
 
   return (
     <div className="flex min-h-screen bg-[#f4f7f6] text-gray-800">
+      {sidebarOpen && (
+        <div
+          onClick={() => setSidebarOpen(false)}
+          className="fixed inset-0 z-20 bg-black/40 md:hidden"
+        />
+      )}
       <aside
         className={`fixed inset-y-0 left-0 z-30 w-64 bg-[#1f2937] text-white transform transition-transform md:translate-x-0 md:static ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
@@ -99,9 +111,9 @@ export default function OwnerLayout() {
             <select
               value={activeTurf?._id || ''}
               onChange={(e) => setSelectedTurfId(e.target.value)}
-              className="border border-gray-300 rounded-lg px-3 py-2 text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              className="border border-gray-300 rounded-lg px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-medium bg-white max-w-[160px] sm:max-w-xs truncate focus:outline-none focus:ring-2 focus:ring-emerald-600"
             >
-              {turfs.map((t) => (
+              {visibleTurfs.map((t) => (
                 <option key={t._id} value={t._id}>
                   {t.name}
                 </option>

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { api } from '../services/api';
+import { isSlotBlocked } from '../utils/slots';
 
 const DataContext = createContext(null);
 
@@ -9,14 +10,24 @@ const SEED_TURFS = [
     name: 'Central Arena - 5s Football',
     location: 'Alappuzha, Kerala',
     type: 'Football',
+    surfaceType: 'Artificial',
+    pitches: ['Pitch A - 5s Football', 'Pitch B - 7s Football'],
+    locationPin: 'https://maps.google.com/?q=Alappuzha+Kerala',
+    cancellationPolicyHours: 6,
+    floodlightCharge: 200,
     description: 'FIFA-approved synthetic turf with high-mast floodlights and changing rooms.',
     amenities: ['Floodlights', 'Parking', 'Drinking Water', 'Washrooms'],
     photos: ['/images/download-1.jpeg'],
     slotDuration: 60,
+    operatingHours: { open: '06:00', close: '22:00' },
     standardRate: 1200,
     basePrice: 1200,
     peakPricingRule: { days: ['Sat', 'Sun'], startTime: '18:00', endTime: '22:00', rate: 1600 },
     blockedDates: [],
+    blockedSlots: {},
+    approvalStatus: 'Approved',
+    featured: true,
+    verificationInfo: { documentRef: 'KL-ALP-2025-001', bankUpi: 'centralarena@okaxis' },
     status: 'Active'
   },
   {
@@ -24,14 +35,24 @@ const SEED_TURFS = [
     name: 'North End Cricket Nets',
     location: 'Ernakulam, Kerala',
     type: 'Cricket, Football',
+    surfaceType: 'Artificial',
+    pitches: ['Box Cricket Arena', '5s Turf Pitch'],
+    locationPin: 'https://maps.google.com/?q=Ernakulam+Kerala',
+    cancellationPolicyHours: 4,
+    floodlightCharge: 150,
     description: 'Professional grade box cricket & multi-sport arena with spectator seating.',
     amenities: ['Parking', 'Drinking Water', 'Cafeteria', 'Floodlights'],
     photos: ['/images/download-3.jpeg'],
     slotDuration: 60,
+    operatingHours: { open: '06:00', close: '22:00' },
     standardRate: 1000,
     basePrice: 1000,
     peakPricingRule: { days: ['Sat', 'Sun'], startTime: '17:00', endTime: '21:00', rate: 1300 },
     blockedDates: [],
+    blockedSlots: {},
+    approvalStatus: 'Approved',
+    featured: true,
+    verificationInfo: { documentRef: 'KL-EKM-2025-014', bankUpi: 'northend@okhdfcbank' },
     status: 'Active'
   },
   {
@@ -39,14 +60,24 @@ const SEED_TURFS = [
     name: 'Greenfield Sports Arena',
     location: 'Calicut, Kerala',
     type: 'Football, Tennis',
-    description: 'Well-maintained grass and synthetic turfs ideal for evening leagues and practice.',
-    amenities: ['Parking', 'Shower', 'Lights'],
+    surfaceType: 'Natural',
+    pitches: ['Main Natural Grass 7s', 'Clay Tennis Court'],
+    locationPin: 'https://maps.google.com/?q=Kozhikode+Kerala',
+    cancellationPolicyHours: 12,
+    floodlightCharge: 100,
+    description: 'Well-maintained natural grass and synthetic turfs ideal for evening leagues and practice.',
+    amenities: ['Parking', 'Shower', 'Floodlights', 'Washrooms'],
     photos: ['/images/turf-life.jpeg'],
     slotDuration: 60,
+    operatingHours: { open: '06:00', close: '22:00' },
     standardRate: 900,
     basePrice: 900,
     peakPricingRule: { days: ['Sat', 'Sun'], startTime: '18:00', endTime: '22:00', rate: 1200 },
     blockedDates: [],
+    blockedSlots: {},
+    approvalStatus: 'Approved',
+    featured: false,
+    verificationInfo: { documentRef: 'KL-CLT-2025-029', bankUpi: 'greenfield@oksbi' },
     status: 'Active'
   },
   {
@@ -54,70 +85,110 @@ const SEED_TURFS = [
     name: 'Riverside Badminton & Basketball Hub',
     location: 'Trivandrum, Kerala',
     type: 'Badminton, Basketball',
+    surfaceType: 'Artificial',
+    pitches: ['Indoor Court 1', 'Indoor Court 2'],
+    locationPin: 'https://maps.google.com/?q=Thiruvananthapuram+Kerala',
+    cancellationPolicyHours: 4,
+    floodlightCharge: 0,
     description: 'Indoor cushioned wooden courts with tournament-grade lighting and ventilation.',
-    amenities: ['Indoor', 'Parking', 'Locker Room', 'Drinking Water'],
+    amenities: ['Indoor', 'Parking', 'Locker Room', 'Drinking Water', 'Washrooms'],
     photos: ['/images/top-badminton-2024.jpeg'],
     slotDuration: 60,
+    operatingHours: { open: '06:00', close: '22:00' },
     standardRate: 700,
     basePrice: 700,
     peakPricingRule: { days: ['Fri', 'Sat', 'Sun'], startTime: '17:00', endTime: '21:00', rate: 950 },
     blockedDates: [],
+    blockedSlots: {},
+    approvalStatus: 'Approved',
+    featured: false,
+    verificationInfo: { documentRef: 'KL-TVM-2025-088', bankUpi: 'riverside@okicici' },
     status: 'Active'
   }
 ];
 
 const TODAY = new Date().toISOString().split('T')[0];
+const YESTERDAY = new Date(Date.now() - 86400000).toISOString().split('T')[0];
 
 const SEED_BOOKINGS = [
   {
     _id: 'bk-1001',
+    userId: 'demo-user',
     turfId: 'turf-1',
     turfName: 'Central Arena - 5s Football',
-    customerName: 'Rahul Sharma',
-    customerPhone: '9876543210',
+    pitchName: 'Pitch A - 5s Football',
+    customerName: 'Alex Player',
+    customerPhone: '9876543212',
     date: TODAY,
     time: '18:00 - 19:00',
-    price: 1200,
+    slots: ['18:00 - 19:00'],
+    price: 1400,
+    amountPaid: 1400,
+    balanceDue: 0,
+    paymentType: 'Full',
     offerCode: 'WELCOME10',
     bookingStatus: 'Confirmed',
+    checkInStatus: 'Pending',
     paymentStatus: 'Paid',
+    refundStatus: 'None',
+    qrCode: 'VTX-BK1001',
     createdAt: new Date().toISOString()
   },
   {
     _id: 'bk-1002',
+    userId: 'u-2',
     turfId: 'turf-2',
     turfName: 'North End Cricket Nets',
+    pitchName: 'Box Cricket Arena',
     customerName: 'Priya Nair',
     customerPhone: '9847123456',
     date: TODAY,
     time: '19:00 - 20:00',
-    price: 1000,
+    slots: ['19:00 - 20:00'],
+    price: 1150,
+    amountPaid: 345,
+    balanceDue: 805,
+    paymentType: 'Advance',
     offerCode: '',
     bookingStatus: 'Confirmed',
-    paymentStatus: 'Paid',
+    checkInStatus: 'Checked In',
+    paymentStatus: 'Advance Paid',
+    refundStatus: 'None',
+    qrCode: 'VTX-BK1002',
     createdAt: new Date().toISOString()
   },
   {
     _id: 'bk-1003',
+    userId: 'demo-user',
     turfId: 'turf-3',
     turfName: 'Greenfield Sports Arena',
-    customerName: 'Muhammed Afreen',
-    customerPhone: '9745011223',
-    date: TODAY,
+    pitchName: 'Main Natural Grass 7s',
+    customerName: 'Alex Player',
+    customerPhone: '9876543212',
+    date: YESTERDAY,
     time: '20:00 - 21:00',
-    price: 900,
+    slots: ['20:00 - 21:00'],
+    price: 1000,
+    amountPaid: 1000,
+    balanceDue: 0,
+    paymentType: 'Full',
     offerCode: '',
-    bookingStatus: 'Confirmed',
-    paymentStatus: 'Unpaid',
-    createdAt: new Date().toISOString()
+    bookingStatus: 'Completed',
+    checkInStatus: 'Completed',
+    paymentStatus: 'Paid',
+    refundStatus: 'None',
+    qrCode: 'VTX-BK1003',
+    createdAt: new Date(Date.now() - 86400000).toISOString()
   }
 ];
 
 const SEED_USERS = [
   { _id: 'u-1', name: 'Rahul Sharma', email: 'rahul@example.com', phone: '9876543210', role: 'user', status: 'Active', createdAt: '2025-10-12' },
   { _id: 'u-2', name: 'Priya Nair', email: 'priya@example.com', phone: '9847123456', role: 'user', status: 'Active', createdAt: '2025-10-15' },
-  { _id: 'u-3', name: 'Justin Varghese', email: 'justin@voltrix.com', phone: '9895123456', role: 'owner', status: 'Active', createdAt: '2025-09-20' },
-  { _id: 'u-4', name: 'Admin User', email: 'admin@voltrix.com', phone: '9876543200', role: 'admin', status: 'Active', createdAt: '2025-08-01' }
+  { _id: 'demo-user', name: 'Alex Player', email: 'user@voltrix.com', phone: '9876543212', role: 'user', status: 'Active', createdAt: '2025-10-18' },
+  { _id: 'demo-owner', name: 'Turf Owner', email: 'owner@voltrix.com', phone: '9876543211', role: 'owner', status: 'Active', commissionOverride: null, createdAt: '2025-09-20' },
+  { _id: 'u-3', name: 'Justin Varghese', email: 'justin@voltrix.com', phone: '9895123456', role: 'owner', status: 'Active', commissionOverride: { type: 'percent', value: 8 }, createdAt: '2025-09-20' },
+  { _id: 'demo-admin', name: 'Admin User', email: 'admin@voltrix.com', phone: '9876543200', role: 'admin', status: 'Active', createdAt: '2025-08-01' }
 ];
 
 const SEED_OFFERS = [
@@ -127,16 +198,53 @@ const SEED_OFFERS = [
 ];
 
 const SEED_REVIEWS = [
-  { id: 'rev-1', turfId: 'turf-1', turfName: 'Central Arena - 5s Football', author: 'Priya Vardhan', rating: 5, comment: 'Spotless turf and bright floodlights! Smooth booking experience.', date: '2026-12-20', reply: 'Thank you Priya! Hope to see your team again soon.' },
-  { id: 'rev-2', turfId: 'turf-2', turfName: 'North End Cricket Nets', author: 'Justin Varghese', rating: 4, comment: 'Great nets and easy parking. Water dispenser was super handy.', date: '2026-12-22', reply: '' },
-  { id: 'rev-3', turfId: 'turf-1', turfName: 'Central Arena - 5s Football', author: 'Muhammed Afreen', rating: 5, comment: 'Booked during lunch break and got instant confirmation. 10/10!', date: '2026-12-26', reply: '' }
+  { id: 'rev-1', turfId: 'turf-1', turfName: 'Central Arena - 5s Football', author: 'Priya Vardhan', rating: 5, comment: 'Spotless turf and bright floodlights! Smooth booking experience.', date: '2026-12-20', reply: 'Thank you Priya! Hope to see your team again soon.', flagged: false },
+  { id: 'rev-2', turfId: 'turf-2', turfName: 'North End Cricket Nets', author: 'Justin Varghese', rating: 4, comment: 'Great nets and easy parking. Water dispenser was super handy.', date: '2026-12-22', reply: '', flagged: false },
+  { id: 'rev-3', turfId: 'turf-1', turfName: 'Central Arena - 5s Football', author: 'Muhammed Afreen', rating: 5, comment: 'Booked during lunch break and got instant confirmation. 10/10!', date: '2026-12-26', reply: '', flagged: false }
 ];
 
 const SEED_NOTIFICATIONS = [
-  { id: 'n-1', title: 'New Booking Confirmed', message: 'Rahul Sharma booked Central Arena (18:00 - 19:00).', time: '10 mins ago', type: 'booking', read: false },
-  { id: 'n-2', title: 'New Owner Application', message: 'A new turf listing request was submitted from Kochi.', time: '2 hours ago', type: 'turf', read: false },
-  { id: 'n-3', title: 'Daily Settlement Complete', message: 'Yesterday’s owner payouts were processed successfully.', time: '1 day ago', type: 'payment', read: true }
+  { id: 'n-1', audience: 'all', title: 'New Booking Confirmed', message: 'Alex Player booked Central Arena (18:00 - 19:00).', time: '10 mins ago', type: 'booking', read: false },
+  { id: 'n-2', audience: 'admin', title: 'Verification Reminder', message: 'Check newly submitted turf documents before publishing.', time: '2 hours ago', type: 'turf', read: false },
+  { id: 'n-3', audience: 'user', title: 'Upcoming Match Reminder', message: 'Your slot at Central Arena starts at 18:00 today. Bring your QR pass!', time: '30 mins ago', type: 'reminder', read: false }
 ];
+
+const SEED_DISPUTES = [
+  {
+    id: 'dsp-1',
+    bookingId: 'bk-1002',
+    turfId: 'turf-2',
+    turfName: 'North End Cricket Nets',
+    raisedBy: 'Turf Owner',
+    type: 'Rain Cancellation',
+    description: 'Heavy rain flooded the pitch 30 minutes before slot time; requesting admin refund override.',
+    status: 'Open',
+    resolutionNote: '',
+    createdAt: TODAY
+  }
+];
+
+const SEED_AUDIT_LOGS = [
+  {
+    id: 'log-1',
+    actor: 'Admin User',
+    action: 'Approved Venue',
+    target: 'Central Arena - 5s Football',
+    details: 'Verified ownership docs and bank UPI.',
+    timestamp: new Date(Date.now() - 3600000 * 5).toISOString()
+  }
+];
+
+const DEFAULT_ADMIN_SETTINGS = {
+  platformName: 'VolTrix Turf Booking',
+  commissionRate: 10,
+  commissionType: 'percent', // 'percent' | 'flat'
+  supportEmail: 'support@voltrix.com',
+  autoApproveTurfs: false,
+  defaultCancellationHours: 6,
+  sportCategories: ['Football', 'Cricket', 'Badminton', 'Tennis', 'Basketball', 'Volleyball'],
+  cities: ['Alappuzha, Kerala', 'Ernakulam, Kerala', 'Calicut, Kerala', 'Trivandrum, Kerala', 'Kochi, Kerala', 'Thrissur, Kerala']
+};
 
 function loadLS(key, fallback) {
   try {
@@ -148,12 +256,20 @@ function loadLS(key, fallback) {
 }
 
 export function DataProvider({ children }) {
-  const [turfs, setTurfs] = useState(() => loadLS('voltrix_turfs', SEED_TURFS));
-  const [bookings, setBookings] = useState(() => loadLS('voltrix_bookings', SEED_BOOKINGS));
-  const [users, setUsers] = useState(() => loadLS('voltrix_users', SEED_USERS));
+  const [turfs, setTurfs] = useState(() => loadLS('voltrix_turfs_v2', SEED_TURFS));
+  const [bookings, setBookings] = useState(() => loadLS('voltrix_bookings_v2', SEED_BOOKINGS));
+  const [users, setUsers] = useState(() => loadLS('voltrix_users_v2', SEED_USERS));
   const [offers, setOffers] = useState(() => loadLS('voltrix_offers', SEED_OFFERS));
-  const [reviews, setReviews] = useState(() => loadLS('voltrix_reviews', SEED_REVIEWS));
-  const [notifications, setNotifications] = useState(() => loadLS('voltrix_notifications', SEED_NOTIFICATIONS));
+  const [reviews, setReviews] = useState(() => loadLS('voltrix_reviews_v2', SEED_REVIEWS));
+  const [notifications, setNotifications] = useState(() => loadLS('voltrix_notifications_v2', SEED_NOTIFICATIONS));
+  const [favorites, setFavorites] = useState(() => loadLS('voltrix_favorites', {}));
+  const [disputes, setDisputes] = useState(() => loadLS('voltrix_disputes', SEED_DISPUTES));
+  const [auditLogs, setAuditLogs] = useState(() => loadLS('voltrix_audit_logs', SEED_AUDIT_LOGS));
+  const [settledBookingIds, setSettledBookingIds] = useState(() => loadLS('voltrix_settled_bookings', ['bk-1003']));
+  const [adminSettings, setAdminSettings] = useState(() => ({
+    ...DEFAULT_ADMIN_SETTINGS,
+    ...loadLS('voltrix_admin_settings', DEFAULT_ADMIN_SETTINGS)
+  }));
   const [backendConnected, setBackendConnected] = useState(false);
 
   const syncFromBackend = useCallback(async () => {
@@ -164,7 +280,7 @@ export function DataProvider({ children }) {
         api.getUsers()
       ]);
       if (Array.isArray(remoteTurfs) && remoteTurfs.length > 0) setTurfs(remoteTurfs);
-      if (Array.isArray(remoteBookings)) setBookings(remoteBookings);
+      if (Array.isArray(remoteBookings) && remoteBookings.length > 0) setBookings(remoteBookings);
       if (Array.isArray(remoteUsers) && remoteUsers.length > 0) setUsers(remoteUsers);
       setBackendConnected(true);
     } catch {
@@ -176,22 +292,91 @@ export function DataProvider({ children }) {
     syncFromBackend();
   }, [syncFromBackend]);
 
-  useEffect(() => { localStorage.setItem('voltrix_turfs', JSON.stringify(turfs)); }, [turfs]);
-  useEffect(() => { localStorage.setItem('voltrix_bookings', JSON.stringify(bookings)); }, [bookings]);
-  useEffect(() => { localStorage.setItem('voltrix_users', JSON.stringify(users)); }, [users]);
+  useEffect(() => { localStorage.setItem('voltrix_turfs_v2', JSON.stringify(turfs)); }, [turfs]);
+  useEffect(() => { localStorage.setItem('voltrix_bookings_v2', JSON.stringify(bookings)); }, [bookings]);
+  useEffect(() => { localStorage.setItem('voltrix_users_v2', JSON.stringify(users)); }, [users]);
   useEffect(() => { localStorage.setItem('voltrix_offers', JSON.stringify(offers)); }, [offers]);
-  useEffect(() => { localStorage.setItem('voltrix_reviews', JSON.stringify(reviews)); }, [reviews]);
-  useEffect(() => { localStorage.setItem('voltrix_notifications', JSON.stringify(notifications)); }, [notifications]);
+  useEffect(() => { localStorage.setItem('voltrix_reviews_v2', JSON.stringify(reviews)); }, [reviews]);
+  useEffect(() => { localStorage.setItem('voltrix_notifications_v2', JSON.stringify(notifications)); }, [notifications]);
+  useEffect(() => { localStorage.setItem('voltrix_favorites', JSON.stringify(favorites)); }, [favorites]);
+  useEffect(() => { localStorage.setItem('voltrix_disputes', JSON.stringify(disputes)); }, [disputes]);
+  useEffect(() => { localStorage.setItem('voltrix_audit_logs', JSON.stringify(auditLogs)); }, [auditLogs]);
+  useEffect(() => { localStorage.setItem('voltrix_settled_bookings', JSON.stringify(settledBookingIds)); }, [settledBookingIds]);
+  useEffect(() => { localStorage.setItem('voltrix_admin_settings', JSON.stringify(adminSettings)); }, [adminSettings]);
+
+  const pushNotification = (notif) => {
+    setNotifications((prev) => [
+      { id: `n-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, time: 'Just now', read: false, audience: 'all', ...notif },
+      ...prev
+    ]);
+  };
+
+  const logAdminAction = (action, target, details = '', actor = 'Admin User') => {
+    setAuditLogs((prev) => [
+      {
+        id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        actor,
+        action,
+        target,
+        details,
+        timestamp: new Date().toISOString()
+      },
+      ...prev
+    ]);
+  };
+
+  const calculateCommission = (booking) => {
+    const gross = Number(booking?.price) || 0;
+    const turf = turfs.find((t) => t._id === booking?.turfId);
+    const owner = users.find((u) => u._id === turf?.ownerId);
+    if (owner?.commissionOverride?.value != null) {
+      const { type, value } = owner.commissionOverride;
+      return type === 'flat' ? Math.min(gross, Number(value)) : Math.round((gross * Number(value)) / 100);
+    }
+    const rate = Number(adminSettings.commissionRate ?? 10);
+    return adminSettings.commissionType === 'flat'
+      ? Math.min(gross, rate)
+      : Math.round((gross * rate) / 100);
+  };
 
   // Turf actions
   const addTurf = async (turfData) => {
+    const approvalStatus = turfData.approvalStatus || (adminSettings.autoApproveTurfs ? 'Approved' : 'Pending');
+    const payload = {
+      surfaceType: 'Artificial',
+      pitches: ['Main Pitch'],
+      cancellationPolicyHours: adminSettings.defaultCancellationHours || 6,
+      floodlightCharge: 0,
+      operatingHours: { open: '06:00', close: '22:00' },
+      slotDuration: 60,
+      blockedDates: [],
+      blockedSlots: {},
+      featured: false,
+      approvalStatus,
+      status: approvalStatus === 'Approved' ? 'Active' : 'Inactive',
+      ...turfData
+    };
     try {
-      const saved = await api.createTurf(turfData);
-      setTurfs((prev) => [saved, ...prev]);
-      return saved;
+      const saved = await api.createTurf(payload);
+      const merged = { ...payload, ...saved };
+      setTurfs((prev) => [merged, ...prev]);
+      pushNotification({
+        audience: 'admin',
+        type: 'turf',
+        title: approvalStatus === 'Pending' ? 'New Turf Pending Verification' : 'New Turf Listed',
+        message: `${merged.name} (${merged.location}) was submitted.`
+      });
+      return merged;
     } catch {
-      const localTurf = { _id: `turf-${Date.now()}`, status: 'Active', ...turfData };
+      setBackendConnected(false);
+      const localTurf = { _id: `turf-${Date.now()}`, ...payload };
       setTurfs((prev) => [localTurf, ...prev]);
+      pushNotification({
+        audience: 'admin',
+        type: 'turf',
+        title: approvalStatus === 'Pending' ? 'New Turf Pending Verification' : 'New Turf Listed',
+        message: `${localTurf.name} (${localTurf.location}) was submitted.`
+      });
       return localTurf;
     }
   };
@@ -199,9 +384,10 @@ export function DataProvider({ children }) {
   const updateTurf = async (id, updates) => {
     try {
       const saved = await api.updateTurf(id, updates);
-      setTurfs((prev) => prev.map((t) => (t._id === id ? saved : t)));
+      setTurfs((prev) => prev.map((t) => (t._id === id ? { ...t, ...saved, ...updates } : t)));
       return saved;
     } catch {
+      setBackendConnected(false);
       setTurfs((prev) => prev.map((t) => (t._id === id ? { ...t, ...updates } : t)));
     }
   };
@@ -210,26 +396,92 @@ export function DataProvider({ children }) {
     try {
       await api.deleteTurf(id);
     } catch {
-      // fallback local
+      setBackendConnected(false);
     }
     setTurfs((prev) => prev.map((t) => (t._id === id ? { ...t, status: 'Inactive' } : t)));
   };
 
+  const toggleSlotBlock = async (turfId, dateStr, slot, reason = 'Maintenance') => {
+    const turf = turfs.find((t) => t._id === turfId);
+    if (!turf) return;
+    const currentMap = { ...(turf.blockedSlots || {}) };
+    const dayList = [...(currentMap[dateStr] || [])];
+    const existsIdx = dayList.findIndex((e) => (typeof e === 'string' ? e === slot : e.slot === slot));
+    if (existsIdx >= 0) {
+      dayList.splice(existsIdx, 1);
+    } else {
+      dayList.push({ slot, reason });
+    }
+    currentMap[dateStr] = dayList;
+    await updateTurf(turfId, { blockedSlots: currentMap });
+  };
+
   // Booking actions
   const addBooking = async (bookingData) => {
+    const targetTurf = turfs.find((t) => t._id === bookingData.turfId);
+    const requestedSlots = Array.isArray(bookingData.slots) && bookingData.slots.length > 0
+      ? bookingData.slots
+      : [bookingData.time];
+
+    if (targetTurf?.blockedDates?.includes(bookingData.date)) {
+      throw new Error('This turf is blocked/closed on the selected date.');
+    }
+
+    for (const s of requestedSlots) {
+      if (isSlotBlocked(targetTurf, bookingData.date, s)) {
+        throw new Error(`Slot ${s} is blocked by the turf owner.`);
+      }
+      const alreadyBooked = bookings.some((b) => {
+        if (b.turfId !== bookingData.turfId || b.date !== bookingData.date || b.bookingStatus === 'Cancelled') {
+          return false;
+        }
+        if (bookingData.pitchName && b.pitchName && b.pitchName !== bookingData.pitchName) {
+          return false;
+        }
+        const existingSlots = Array.isArray(b.slots) && b.slots.length > 0 ? b.slots : [b.time];
+        return existingSlots.includes(s);
+      });
+      if (alreadyBooked) {
+        throw new Error(`Slot ${s} is already booked. Please choose another slot.`);
+      }
+    }
+
+    const enriched = {
+      bookingStatus: 'Confirmed',
+      checkInStatus: 'Pending',
+      paymentType: 'Full',
+      amountPaid: bookingData.price,
+      balanceDue: 0,
+      paymentStatus: 'Paid',
+      refundStatus: 'None',
+      slots: requestedSlots,
+      time: requestedSlots.join(', '),
+      qrCode: `VTX-${Date.now().toString(36).toUpperCase()}`,
+      createdAt: new Date().toISOString(),
+      ...bookingData
+    };
+
     try {
-      const saved = await api.createBooking(bookingData);
-      setBookings((prev) => [saved, ...prev]);
-      return saved;
+      const saved = await api.createBooking(enriched);
+      const merged = { ...enriched, ...saved };
+      setBookings((prev) => [merged, ...prev]);
+      pushNotification({
+        audience: 'all',
+        type: 'booking',
+        title: 'Booking Confirmed',
+        message: `${merged.customerName} booked ${merged.turfName} (${merged.date} • ${merged.time}).`
+      });
+      return merged;
     } catch {
-      const localBooking = {
-        _id: `bk-${Date.now()}`,
-        bookingStatus: 'Confirmed',
-        paymentStatus: 'Paid',
-        createdAt: new Date().toISOString(),
-        ...bookingData
-      };
+      setBackendConnected(false);
+      const localBooking = { _id: `bk-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, ...enriched };
       setBookings((prev) => [localBooking, ...prev]);
+      pushNotification({
+        audience: 'all',
+        type: 'booking',
+        title: 'Booking Confirmed',
+        message: `${localBooking.customerName} booked ${localBooking.turfName} (${localBooking.date} • ${localBooking.time}).`
+      });
       return localBooking;
     }
   };
@@ -237,22 +489,83 @@ export function DataProvider({ children }) {
   const updateBooking = async (id, updates) => {
     try {
       const saved = await api.updateBooking(id, updates);
-      setBookings((prev) => prev.map((b) => (b._id === id ? saved : b)));
+      setBookings((prev) => prev.map((b) => (b._id === id ? { ...b, ...saved, ...updates } : b)));
       return saved;
     } catch {
+      setBackendConnected(false);
       setBookings((prev) => prev.map((b) => (b._id === id ? { ...b, ...updates } : b)));
     }
+  };
+
+  const cancelBooking = async (booking) => {
+    const turf = turfs.find((t) => t._id === booking.turfId);
+    const policyHrs = turf?.cancellationPolicyHours ?? adminSettings.defaultCancellationHours ?? 6;
+    const firstSlot = (Array.isArray(booking.slots) ? booking.slots[0] : booking.time) || '06:00 - 07:00';
+    const startTime = firstSlot.split('-')[0].trim();
+    const slotDateTime = new Date(`${booking.date}T${startTime}:00`);
+    const hoursUntil = (slotDateTime.getTime() - Date.now()) / 3600000;
+    const eligibleForRefund = Number.isNaN(hoursUntil) || hoursUntil >= policyHrs;
+
+    await updateBooking(booking._id, {
+      bookingStatus: 'Cancelled',
+      paymentStatus: eligibleForRefund ? 'Refunded' : booking.paymentStatus,
+      refundStatus: eligibleForRefund ? 'Refund Initiated (100%)' : `Non-refundable (within ${policyHrs}h policy)`
+    });
+
+    pushNotification({
+      audience: 'all',
+      type: 'cancellation',
+      title: 'Booking Cancelled',
+      message: `${booking.turfName} (${booking.date}) cancelled. ${eligibleForRefund ? 'Full refund initiated.' : 'Outside refund window.'}`
+    });
+    return eligibleForRefund;
+  };
+
+  const rescheduleBooking = async (bookingId, newDate, newSlot) => {
+    const booking = bookings.find((b) => b._id === bookingId);
+    if (!booking) throw new Error('Booking not found.');
+    const targetTurf = turfs.find((t) => t._id === booking.turfId);
+    if (targetTurf?.blockedDates?.includes(newDate) || isSlotBlocked(targetTurf, newDate, newSlot)) {
+      throw new Error('Selected slot is blocked.');
+    }
+    const conflict = bookings.some((b) => {
+      if (b._id === bookingId || b.turfId !== booking.turfId || b.date !== newDate || b.bookingStatus === 'Cancelled') {
+        return false;
+      }
+      const existingSlots = Array.isArray(b.slots) && b.slots.length > 0 ? b.slots : [b.time];
+      return existingSlots.includes(newSlot);
+    });
+    if (conflict) throw new Error('That slot is already booked. Pick another time.');
+
+    await updateBooking(bookingId, { date: newDate, time: newSlot, slots: [newSlot] });
+    pushNotification({
+      audience: 'user',
+      type: 'booking',
+      title: 'Booking Rescheduled',
+      message: `${booking.turfName} moved to ${newDate} (${newSlot}).`
+    });
   };
 
   // User actions
   const updateUser = async (id, updates) => {
     try {
       const saved = await api.updateUser(id, updates);
-      setUsers((prev) => prev.map((u) => (u._id === id ? saved : u)));
+      setUsers((prev) => prev.map((u) => (u._id === id ? { ...u, ...saved, ...updates } : u)));
       return saved;
     } catch {
+      setBackendConnected(false);
       setUsers((prev) => prev.map((u) => (u._id === id ? { ...u, ...updates } : u)));
     }
+  };
+
+  // Favorites
+  const toggleFavorite = (userId, turfId) => {
+    if (!userId) return;
+    setFavorites((prev) => {
+      const list = prev[userId] || [];
+      const next = list.includes(turfId) ? list.filter((id) => id !== turfId) : [...list, turfId];
+      return { ...prev, [userId]: next };
+    });
   };
 
   // Offer actions
@@ -267,13 +580,76 @@ export function DataProvider({ children }) {
   };
 
   // Review actions
+  const addReview = (review) => {
+    setReviews((prev) => [
+      { id: `rev-${Date.now()}`, date: new Date().toISOString().split('T')[0], reply: '', flagged: false, ...review },
+      ...prev
+    ]);
+  };
   const replyToReview = (id, reply) => {
     setReviews((prev) => prev.map((r) => (r.id === id ? { ...r, reply } : r)));
+  };
+  const flagReview = (id) => {
+    setReviews((prev) => prev.map((r) => (r.id === id ? { ...r, flagged: true } : r)));
+  };
+  const deleteReview = (id) => {
+    const rev = reviews.find((r) => r.id === id);
+    setReviews((prev) => prev.filter((r) => r.id !== id));
+    if (rev) logAdminAction('Removed Review', rev.turfName, `Removed review by ${rev.author}`);
+  };
+
+  // Dispute actions
+  const addDispute = (dispute) => {
+    const item = {
+      id: `dsp-${Date.now()}`,
+      status: 'Open',
+      resolutionNote: '',
+      createdAt: new Date().toISOString().split('T')[0],
+      ...dispute
+    };
+    setDisputes((prev) => [item, ...prev]);
+    pushNotification({
+      audience: 'admin',
+      type: 'dispute',
+      title: `New Dispute: ${item.type}`,
+      message: `${item.raisedBy} flagged ${item.turfName}.`
+    });
+  };
+
+  const resolveDispute = async (id, resolutionNote, issueRefund = false) => {
+    const target = disputes.find((d) => d.id === id);
+    setDisputes((prev) =>
+      prev.map((d) => (d.id === id ? { ...d, status: 'Resolved', resolutionNote } : d))
+    );
+    if (issueRefund && target?.bookingId) {
+      await updateBooking(target.bookingId, {
+        bookingStatus: 'Cancelled',
+        paymentStatus: 'Refunded',
+        refundStatus: 'Admin Refund Override Issued'
+      });
+    }
+    logAdminAction(
+      issueRefund ? 'Resolved Dispute + Refund' : 'Resolved Dispute',
+      target?.turfName || id,
+      resolutionNote
+    );
+  };
+
+  // Settlements
+  const markBookingSettled = (bookingId) => {
+    setSettledBookingIds((prev) => (prev.includes(bookingId) ? prev : [...prev, bookingId]));
+    logAdminAction('Settled Owner Payout', bookingId, 'Marked payout as settled');
   };
 
   // Notification actions
   const markAllNotificationsRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  };
+
+  // Admin settings actions
+  const updateAdminSettings = (updates) => {
+    setAdminSettings((prev) => ({ ...prev, ...updates }));
+    logAdminAction('Updated Platform Config', 'Settings', Object.keys(updates).join(', '));
   };
 
   return (
@@ -285,19 +661,37 @@ export function DataProvider({ children }) {
         offers,
         reviews,
         notifications,
+        favorites,
+        disputes,
+        auditLogs,
+        settledBookingIds,
+        adminSettings,
         backendConnected,
         syncFromBackend,
+        calculateCommission,
         addTurf,
         updateTurf,
         deactivateTurf,
+        toggleSlotBlock,
         addBooking,
         updateBooking,
+        cancelBooking,
+        rescheduleBooking,
         updateUser,
+        toggleFavorite,
         addOffer,
         toggleOffer,
         deleteOffer,
+        addReview,
         replyToReview,
-        markAllNotificationsRead
+        flagReview,
+        deleteReview,
+        addDispute,
+        resolveDispute,
+        markBookingSettled,
+        markAllNotificationsRead,
+        updateAdminSettings,
+        logAdminAction
       }}
     >
       {children}

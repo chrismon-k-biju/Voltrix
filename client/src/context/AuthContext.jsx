@@ -6,9 +6,9 @@ const AuthContext = createContext(null);
 const STORAGE_KEY = 'voltrix_auth_user';
 
 const DEMO_USERS = [
-  { _id: 'demo-admin', name: 'Admin User', email: 'admin@voltrix.com', phone: '9876543210', role: 'admin', status: 'Active' },
-  { _id: 'demo-owner', name: 'Turf Owner', email: 'owner@voltrix.com', phone: '9876543211', role: 'owner', status: 'Active' },
-  { _id: 'demo-user', name: 'Alex Player', email: 'user@voltrix.com', phone: '9876543212', role: 'user', status: 'Active' }
+  { _id: 'demo-admin', name: 'Admin User', email: 'admin@voltrix.com', phone: '9876543210', password: 'demo123', role: 'admin', status: 'Active' },
+  { _id: 'demo-owner', name: 'Turf Owner', email: 'owner@voltrix.com', phone: '9876543211', password: 'demo123', role: 'owner', status: 'Active' },
+  { _id: 'demo-user', name: 'Alex Player', email: 'user@voltrix.com', phone: '9876543212', password: 'demo123', role: 'user', status: 'Active' }
 ];
 
 export function AuthProvider({ children }) {
@@ -36,17 +36,20 @@ export function AuthProvider({ children }) {
       setUser(data);
       return data;
     } catch (err) {
-      // Fallback to demo/local accounts when backend is offline
+      // Fallback to demo/local accounts when backend is offline or demo account isn't seeded
       const normalized = email.trim().toLowerCase();
       const localUsers = JSON.parse(localStorage.getItem('voltrix_local_users') || '[]');
       const allLocal = [...DEMO_USERS, ...localUsers];
       const match = allLocal.find((u) => u.email.toLowerCase() === normalized);
-      if (match && (match.password === undefined || match.password === password)) {
+      if (match && match.password === password) {
+        if (match.status === 'Suspended') {
+          throw new Error('Account is suspended. Please contact support.');
+        }
         const { password: _, ...safeUser } = match;
         setUser(safeUser);
         return safeUser;
       }
-      throw err;
+      throw new Error(err.message || 'Invalid credentials.');
     }
   };
 

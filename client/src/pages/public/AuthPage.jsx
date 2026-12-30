@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Eye, EyeOff, ArrowLeft } from 'lucide-react';
@@ -10,6 +10,12 @@ export default function AuthPage({ initialMode = 'login' }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    setMode(initialMode);
+    setError('');
+    setMessage('');
+  }, [initialMode]);
 
   const { login, register } = useAuth();
   const navigate = useNavigate();

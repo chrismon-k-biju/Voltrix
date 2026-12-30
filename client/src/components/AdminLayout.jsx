@@ -8,6 +8,7 @@ import {
   PieChart,
   Trophy,
   Users,
+  ShieldAlert,
   Settings,
   LogOut,
   Bell,
@@ -20,8 +21,9 @@ const NAV_ITEMS = [
   { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/admin/bookings', label: 'Bookings', icon: CalendarDays },
   { to: '/admin/revenue', label: 'Revenue & Offers', icon: PieChart },
-  { to: '/admin/turfs', label: 'Turfs', icon: Trophy },
-  { to: '/admin/users', label: 'Users', icon: Users },
+  { to: '/admin/turfs', label: 'Turfs & Verification', icon: Trophy },
+  { to: '/admin/users', label: 'Users & Roles', icon: Users },
+  { to: '/admin/disputes', label: 'Disputes & Reviews', icon: ShieldAlert },
   { to: '/admin/settings', label: 'Settings', icon: Settings }
 ];
 
@@ -35,6 +37,14 @@ export default function AdminLayout() {
 
   return (
     <div className="flex min-h-screen bg-gray-100 text-gray-800">
+      {/* Mobile backdrop */}
+      {sidebarOpen && (
+        <div
+          onClick={() => setSidebarOpen(false)}
+          className="fixed inset-0 z-20 bg-black/40 md:hidden"
+        />
+      )}
+
       {/* Sidebar */}
       <aside
         className={`fixed inset-y-0 left-0 z-30 w-64 bg-white shadow-lg transform transition-transform md:translate-x-0 md:static ${
@@ -112,7 +122,7 @@ export default function AdminLayout() {
                 )}
               </button>
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-xl border z-30">
+                <div className="absolute right-0 mt-2 w-[calc(100vw-2rem)] sm:w-80 max-w-sm bg-white rounded-xl shadow-xl border z-30">
                   <div className="p-4 border-b flex items-center justify-between">
                     <h3 className="font-semibold text-sm">Notifications</h3>
                     <button

@@ -4,6 +4,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import LogoutModal from './components/LogoutModal';
 import AdminLayout from './components/AdminLayout';
 import OwnerLayout from './components/OwnerLayout';
+import ProtectedRoute from './components/ProtectedRoute';
 
 // Public & User Pages
 import HomePage from './pages/public/HomePage';
@@ -21,6 +22,7 @@ import AdminBookings from './pages/admin/AdminBookings';
 import AdminTurfs from './pages/admin/AdminTurfs';
 import AdminUsers from './pages/admin/AdminUsers';
 import AdminRevenue from './pages/admin/AdminRevenue';
+import AdminDisputes from './pages/admin/AdminDisputes';
 import AdminSettings from './pages/admin/AdminSettings';
 
 // Owner Portal Pages
@@ -44,22 +46,51 @@ export default function App() {
         <Route path="/forgot-password" element={<AuthPage initialMode="forgot" />} />
         <Route path="/venues" element={<VenuesPage />} />
         <Route path="/venues/:id" element={<TurfDetailsPage />} />
-        <Route path="/payment" element={<PaymentPage />} />
+        <Route
+          path="/payment"
+          element={
+            <ProtectedRoute>
+              <PaymentPage />
+            </ProtectedRoute>
+          }
+        />
         <Route path="/profile" element={<ProfilePage />} />
-        <Route path="/list-turf" element={<ListTurfPage />} />
+        <Route
+          path="/list-turf"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin']} redirectTo="/owner-signup">
+              <ListTurfPage />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Admin Portal Routes */}
-        <Route path="/admin" element={<AdminLayout />}>
+        <Route
+          path="/admin"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminLayout />
+            </ProtectedRoute>
+          }
+        >
           <Route index element={<AdminDashboard />} />
           <Route path="bookings" element={<AdminBookings />} />
           <Route path="turfs" element={<AdminTurfs />} />
           <Route path="users" element={<AdminUsers />} />
           <Route path="revenue" element={<AdminRevenue />} />
+          <Route path="disputes" element={<AdminDisputes />} />
           <Route path="settings" element={<AdminSettings />} />
         </Route>
 
         {/* Owner Portal Routes */}
-        <Route path="/owner" element={<OwnerLayout />}>
+        <Route
+          path="/owner"
+          element={
+            <ProtectedRoute allowedRoles={['owner', 'admin']}>
+              <OwnerLayout />
+            </ProtectedRoute>
+          }
+        >
           <Route index element={<OwnerDashboard />} />
           <Route path="calendar" element={<OwnerCalendar />} />
           <Route path="turfs" element={<OwnerTurfManagement />} />

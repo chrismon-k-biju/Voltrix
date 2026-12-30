@@ -4,7 +4,14 @@ import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
-import { CheckCircle2, CreditCard, Smartphone, Landmark, Tag } from 'lucide-react';
+import { CheckCircle2, CreditCard, Smartphone, Landmark, Tag, Download } from 'lucide-react';
+import { generateQrSvgDataUrl, downloadBookingReceipt } from '../../utils/slots';
+
+function addDays(dateStr, days) {
+  const d = new Date(`${dateStr}T00:00:00`);
+  d.setDate(d.getDate() + days);
+  return d.toISOString().split('T')[0];
+}
 
 export default function PaymentPage() {
   const { state } = useLocation();
@@ -15,12 +22,17 @@ export default function PaymentPage() {
   const draft = state?.bookingDraft;
 
   const [paymentMethod, setPaymentMethod] = useState('upi');
+  const [paymentType, setPaymentType] = useState('Full'); // 'Full' | 'Advance'
   const [upiId, setUpiId] = useState('');
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardExpiry, setCardExpiry] = useState('');
+  const [cardCvv, setCardCvv] = useState('');
+  const [paymentError, setPaymentError] = useState('');
   const [offerInput, setOfferInput] = useState('');
   const [appliedOffer, setAppliedOffer] = useState(null);
   const [offerError, setOfferError] = useState('');
   const [processing, setProcessing] = useState(false);
-  const [confirmedBooking, setConfirmedBooking] = useState(null);
+  const [confirmedBookings, setConfirmedBookings] = useState([]);
 
   if (!draft) {
     return (
@@ -38,8 +50,11 @@ export default function PaymentPage() {
     );
   }
 
+  const weeks = draft.recurringWeeks || 1;
   const discount = appliedOffer ? Math.round((draft.price * appliedOffer.discountPercent) / 100) : 0;
   const finalAmount = Math.max(0, draft.price - discount);
+  const amountDueNow = paymentType === 'Advance' ? Math.round(finalAmount * 0.3) : finalAmount;
+  const balanceAtVenue = finalAmount - amountDueNow;
 
   const handleApplyOffer = () => {
     setOfferError('');
@@ -55,57 +70,117 @@ export default function PaymentPage() {
 
   const handleConfirmPayment = async (e) => {
     e.preventDefault();
+    setPaymentError('');
+
+    if (paymentMethod === 'upi' && !/^[\w.-]+@[\w.-]+$/.test(upiId.trim())) {
+      setPaymentError('Please enter a valid UPI ID (e.g., name@okaxis).');
+      return;
+    }
+    if (paymentMethod === 'card') {
+      const digits = cardNumber.replace(/\D/g, '');
+      if (digits.length < 13 || digits.length > 19) {
+        setPaymentError('Please enter a valid card number.');
+        return;
+      }
+      if (!/^(0[1-9]|1[0-2])\s*\/\s*\d{2}$/.test(cardExpiry.trim())) {
+        setPaymentError('Please enter expiry in MM/YY format.');
+        return;
+      }
+      if (!/^\d{3,4}$/.test(cardCvv.trim())) {
+        setPaymentError('Please enter a valid 3 or 4 digit CVV.');
+        return;
+      }
+    }
+
     setProcessing(true);
     try {
-      const saved = await addBooking({
-        turfId: draft.turfId,
-        turfName: draft.turfName,
-        customerName: user?.name || 'Guest Player',
-        customerPhone: user?.phone || '9876543210',
-        date: draft.date,
-        time: draft.time,
-        price: finalAmount,
-        offerCode: appliedOffer?.code || '',
-        bookingStatus: 'Confirmed',
-        paymentStatus: 'Paid'
-      });
-      setConfirmedBooking(saved);
+      const created = [];
+      const perSessionTotal = Math.round(finalAmount / weeks);
+      const perSessionPaid = Math.round(amountDueNow / weeks);
+      const perSessionBalance = Math.max(0, perSessionTotal - perSessionPaid);
+
+      for (let w = 0; w < weeks; w++) {
+        const sessionDate = addDays(draft.date, w * 7);
+        const saved = await addBooking({
+          userId: user?._id,
+          turfId: draft.turfId,
+          turfName: draft.turfName,
+          pitchName: draft.pitchName || 'Main Pitch',
+          customerName: user?.name || 'Guest Player',
+          customerPhone: user?.phone || '9876543210',
+          date: sessionDate,
+          slots: draft.slots || [draft.time],
+          time: draft.time,
+          price: perSessionTotal,
+          paymentType,
+          amountPaid: perSessionPaid,
+          balanceDue: perSessionBalance,
+          offerCode: appliedOffer?.code || '',
+          bookingStatus: 'Confirmed',
+          paymentStatus: paymentType === 'Advance' ? 'Advance Paid' : 'Paid'
+        });
+        created.push(saved);
+      }
+      setConfirmedBookings(created);
+    } catch (err) {
+      setPaymentError(err.message || 'Booking failed. Please try again.');
     } finally {
       setProcessing(false);
     }
   };
 
-  if (confirmedBooking) {
+  if (confirmedBookings.length > 0) {
+    const primary = confirmedBookings[0];
+    const qrSrc = generateQrSvgDataUrl(primary.qrCode || primary._id);
+
     return (
       <div className="min-h-screen flex flex-col bg-gray-50">
         <Navbar />
-        <main className="flex-1 flex items-center justify-center p-6">
-          <div className="bg-white rounded-2xl shadow-lg border border-gray-100 max-w-lg w-full p-8 text-center">
-            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto mb-4">
-              <CheckCircle2 className="w-10 h-10" />
+        <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
+          <div className="bg-white rounded-2xl shadow-lg border border-gray-100 max-w-lg w-full p-6 sm:p-8 text-center">
+            <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto mb-3">
+              <CheckCircle2 className="w-9 h-9" />
             </div>
-            <h1 className="text-2xl font-extrabold text-gray-900">Booking Confirmed!</h1>
+            <h1 className="text-2xl font-extrabold text-gray-900">
+              {confirmedBookings.length > 1 ? `${confirmedBookings.length} Sessions Confirmed!` : 'Booking Confirmed!'}
+            </h1>
             <p className="text-gray-500 text-sm mt-1">
-              Your turf slot has been reserved. Booking ID: <span className="font-mono font-semibold">{confirmedBooking._id}</span>
+              Show this QR Pass at the venue gate for instant check-in.
             </p>
-            <div className="bg-gray-50 rounded-xl p-4 my-6 text-left text-sm space-y-2">
-              <div className="flex justify-between"><span className="text-gray-500">Turf</span><span className="font-semibold">{confirmedBooking.turfName}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Date</span><span className="font-semibold">{confirmedBooking.date}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Slot</span><span className="font-semibold">{confirmedBooking.time}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Amount Paid</span><span className="font-bold text-emerald-700">₹{confirmedBooking.price}</span></div>
+
+            <div className="my-5 flex flex-col items-center">
+              <img src={qrSrc} alt="Check-in QR Pass" className="w-36 h-36 border rounded-xl p-2 bg-white shadow-xs" />
+              <span className="mt-2 font-mono text-xs font-bold tracking-wider text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full">
+                {primary.qrCode || primary._id}
+              </span>
             </div>
-            <div className="flex gap-3">
+
+            <div className="bg-gray-50 rounded-xl p-4 mb-5 text-left text-sm space-y-2">
+              <div className="flex justify-between"><span className="text-gray-500">Turf</span><span className="font-semibold text-right">{primary.turfName}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">Pitch</span><span className="font-medium">{primary.pitchName}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">Dates</span><span className="font-semibold text-right">{confirmedBookings.map((b) => b.date).join(', ')}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">Slot(s)</span><span className="font-semibold text-right">{primary.time}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">Paid Online</span><span className="font-bold text-emerald-700">₹{amountDueNow}</span></div>
+              {balanceAtVenue > 0 && (
+                <div className="flex justify-between text-amber-700 font-semibold">
+                  <span>Payable at Venue</span>
+                  <span>₹{balanceAtVenue}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5">
               <button
-                onClick={() => navigate('/profile')}
-                className="flex-1 py-3 rounded-xl bg-[#0b3929] text-white font-semibold hover:bg-[#105529] cursor-pointer"
+                onClick={() => downloadBookingReceipt(primary)}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-emerald-700 text-emerald-800 font-semibold text-sm hover:bg-emerald-50 cursor-pointer"
               >
-                View My Bookings
+                <Download className="w-4 h-4" /> Receipt
               </button>
               <button
-                onClick={() => navigate('/venues')}
-                className="flex-1 py-3 rounded-xl bg-gray-100 text-gray-800 font-semibold hover:bg-gray-200 cursor-pointer"
+                onClick={() => navigate('/profile')}
+                className="flex-1 py-2.5 rounded-xl bg-[#0b3929] text-white font-semibold text-sm hover:bg-[#105529] cursor-pointer"
               >
-                Book Another
+                My Bookings
               </button>
             </div>
           </div>
@@ -119,13 +194,46 @@ export default function PaymentPage() {
     <div className="min-h-screen flex flex-col bg-gray-50">
       <Navbar />
 
-      <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-10">
-        <h1 className="text-3xl font-extrabold text-gray-900 mb-8">Complete Your Payment</h1>
+      <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 mb-6 sm:mb-8">Complete Your Payment</h1>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <form onSubmit={handleConfirmPayment} className="lg:col-span-2 bg-white rounded-2xl p-6 shadow-sm border border-gray-100 space-y-6">
+            {/* Payment option: Full vs Advance */}
             <div>
-              <h2 className="text-lg font-bold text-gray-900 mb-4">Select Payment Method</h2>
+              <h2 className="text-base font-bold text-gray-900 mb-3">Payment Plan</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setPaymentType('Full')}
+                  className={`p-4 rounded-xl border text-left transition cursor-pointer ${
+                    paymentType === 'Full'
+                      ? 'border-emerald-600 bg-emerald-50'
+                      : 'border-gray-200 hover:bg-gray-50'
+                  }`}
+                >
+                  <p className="font-bold text-sm text-gray-900">Pay Full Amount</p>
+                  <p className="text-xs text-gray-500 mt-0.5">Pay ₹{finalAmount} online now</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaymentType('Advance')}
+                  className={`p-4 rounded-xl border text-left transition cursor-pointer ${
+                    paymentType === 'Advance'
+                      ? 'border-emerald-600 bg-emerald-50'
+                      : 'border-gray-200 hover:bg-gray-50'
+                  }`}
+                >
+                  <p className="font-bold text-sm text-gray-900">Pay 30% Advance</p>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    ₹{Math.round(finalAmount * 0.3)} now • ₹{finalAmount - Math.round(finalAmount * 0.3)} at venue
+                  </p>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <h2 className="text-base font-bold text-gray-900 mb-3">Select Payment Method</h2>
               <div className="grid grid-cols-3 gap-3">
                 {[
                   { id: 'upi', label: 'UPI', icon: Smartphone },
@@ -136,7 +244,7 @@ export default function PaymentPage() {
                     key={id}
                     type="button"
                     onClick={() => setPaymentMethod(id)}
-                    className={`p-4 rounded-xl border flex flex-col items-center gap-2 font-semibold text-sm transition cursor-pointer ${
+                    className={`p-3.5 rounded-xl border flex flex-col items-center gap-1.5 font-semibold text-xs sm:text-sm transition cursor-pointer ${
                       paymentMethod === id
                         ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
                         : 'border-gray-200 text-gray-600 hover:bg-gray-50'
@@ -167,11 +275,33 @@ export default function PaymentPage() {
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Card Number</label>
-                  <input type="text" required placeholder="4242 •••• •••• 4242" className="w-full px-4 py-2.5 rounded-xl border border-gray-300" />
+                  <input
+                    type="text"
+                    required
+                    placeholder="4242 4242 4242 4242"
+                    value={cardNumber}
+                    onChange={(e) => setCardNumber(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-xl border border-gray-300"
+                  />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
-                  <input type="text" required placeholder="MM / YY" className="px-4 py-2.5 rounded-xl border border-gray-300" />
-                  <input type="password" required placeholder="CVV" className="px-4 py-2.5 rounded-xl border border-gray-300" />
+                  <input
+                    type="text"
+                    required
+                    placeholder="MM/YY"
+                    value={cardExpiry}
+                    onChange={(e) => setCardExpiry(e.target.value)}
+                    className="px-4 py-2.5 rounded-xl border border-gray-300"
+                  />
+                  <input
+                    type="password"
+                    required
+                    placeholder="CVV"
+                    maxLength={4}
+                    value={cardCvv}
+                    onChange={(e) => setCardCvv(e.target.value)}
+                    className="px-4 py-2.5 rounded-xl border border-gray-300"
+                  />
                 </div>
               </div>
             )}
@@ -188,12 +318,18 @@ export default function PaymentPage() {
               </div>
             )}
 
+            {paymentError && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+                {paymentError}
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={processing}
-              className="w-full py-3.5 rounded-xl bg-[#0b3929] text-white font-bold text-lg hover:bg-[#105529] transition cursor-pointer"
+              className="w-full py-3.5 rounded-xl bg-[#0b3929] text-white font-bold text-base sm:text-lg hover:bg-[#105529] transition cursor-pointer"
             >
-              {processing ? 'Processing Payment...' : `Pay ₹${finalAmount} & Confirm`}
+              {processing ? 'Processing Payment...' : `Pay ₹${amountDueNow} & Confirm`}
             </button>
           </form>
 
@@ -201,9 +337,11 @@ export default function PaymentPage() {
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 h-fit space-y-5">
             <h3 className="text-lg font-bold text-gray-900 border-b pb-3">Order Summary</h3>
             <div className="space-y-2.5 text-sm">
-              <div className="flex justify-between"><span className="text-gray-500">Venue</span><span className="font-semibold text-right">{draft.turfName}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Date</span><span>{draft.date}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Time</span><span>{draft.time}</span></div>
+              <div className="flex justify-between gap-2"><span className="text-gray-500">Venue</span><span className="font-semibold text-right">{draft.turfName}</span></div>
+              <div className="flex justify-between gap-2"><span className="text-gray-500">Pitch</span><span className="text-right">{draft.pitchName || 'Main Pitch'}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">Start Date</span><span>{draft.date}</span></div>
+              <div className="flex justify-between gap-2"><span className="text-gray-500">Slot(s)</span><span className="text-right">{draft.time}</span></div>
+              {weeks > 1 && <div className="flex justify-between"><span className="text-gray-500">Recurring</span><span className="font-semibold text-emerald-700">{weeks} weeks</span></div>}
               <div className="flex justify-between"><span className="text-gray-500">Subtotal</span><span>₹{draft.price}</span></div>
               {appliedOffer && (
                 <div className="flex justify-between text-emerald-700 font-medium">
@@ -212,9 +350,15 @@ export default function PaymentPage() {
                 </div>
               )}
               <div className="flex justify-between pt-3 border-t text-base font-bold">
-                <span>Total Payable</span>
-                <span className="text-emerald-700">₹{finalAmount}</span>
+                <span>Due Online Now</span>
+                <span className="text-emerald-700">₹{amountDueNow}</span>
               </div>
+              {balanceAtVenue > 0 && (
+                <div className="flex justify-between text-xs text-amber-700 font-semibold">
+                  <span>Balance at Venue</span>
+                  <span>₹{balanceAtVenue}</span>
+                </div>
+              )}
             </div>
 
             <div className="pt-3 border-t">

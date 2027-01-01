@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
@@ -29,12 +29,23 @@ export default function OwnerLayout() {
   const { turfs } = useData();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const visibleTurfs =
-    user?.role === 'admin'
-      ? turfs
-      : turfs.filter((t) => !t.ownerId || t.ownerId === user?._id);
+  const visibleTurfs = useMemo(() => {
+    if (user?.role === 'admin') return turfs;
+    const emailLower = user?.email?.toLowerCase();
+    return turfs.filter(
+      (t) =>
+        (t.ownerId && t.ownerId === user?._id) ||
+        (t.ownerEmail && emailLower && t.ownerEmail.toLowerCase() === emailLower)
+    );
+  }, [turfs, user]);
 
   const [selectedTurfId, setSelectedTurfId] = useState(visibleTurfs[0]?._id || '');
+
+  useEffect(() => {
+    if (!visibleTurfs.some((t) => t._id === selectedTurfId)) {
+      setSelectedTurfId(visibleTurfs[0]?._id || '');
+    }
+  }, [visibleTurfs, selectedTurfId]);
 
   const activeTurf = visibleTurfs.find((t) => t._id === selectedTurfId) || visibleTurfs[0] || null;
 
@@ -123,7 +134,22 @@ export default function OwnerLayout() {
         </header>
 
         <main className="p-6 md:p-8 flex-1">
-          <Outlet context={{ activeTurf }} />
+          {visibleTurfs.length === 0 ? (
+            <div className="bg-white rounded-2xl p-8 text-center shadow-xs border max-w-lg mx-auto mt-8 space-y-3">
+              <h2 className="text-xl font-bold text-gray-900">No Turfs Assigned Yet</h2>
+              <p className="text-sm text-gray-500">
+                You don’t have any turf listed under your account yet. List your venue or contact Admin to assign your turf.
+              </p>
+              <Link
+                to="/list-turf"
+                className="inline-block px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700"
+              >
+                List Your Turf
+              </Link>
+            </div>
+          ) : (
+            <Outlet context={{ activeTurf, ownedTurfs: visibleTurfs }} />
+          )}
         </main>
       </div>
     </div>

@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { useData } from '../../context/DataContext';
-import { ShieldAlert, CheckCircle2, Trash2, Star } from 'lucide-react';
+import { ShieldAlert, CheckCircle2, Trash2, Star, MessageSquare } from 'lucide-react';
 
 export default function AdminDisputes() {
-  const { disputes, reviews, resolveDispute, deleteReview } = useData();
-  const [tab, setTab] = useState('disputes'); // 'disputes' | 'reviews'
+  const { disputes, reviews, feedbacks, resolveDispute, deleteReview, deleteFeedback } = useData();
+  const [tab, setTab] = useState('disputes'); // 'disputes' | 'reviews' | 'feedbacks'
   const [notes, setNotes] = useState({});
 
   const handleResolve = async (id, issueRefund) => {
@@ -28,6 +28,12 @@ export default function AdminDisputes() {
             className={`px-4 py-1.5 rounded-lg cursor-pointer ${tab === 'reviews' ? 'bg-emerald-700 text-white' : 'text-gray-600'}`}
           >
             Review Moderation ({reviews.length})
+          </button>
+          <button
+            onClick={() => setTab('feedbacks')}
+            className={`px-4 py-1.5 rounded-lg cursor-pointer ${tab === 'feedbacks' ? 'bg-emerald-700 text-white' : 'text-gray-600'}`}
+          >
+            User Feedbacks ({feedbacks.length})
           </button>
         </div>
       </div>
@@ -120,6 +126,37 @@ export default function AdminDisputes() {
               </button>
             </div>
           ))}
+        </div>
+      )}
+      {tab === 'feedbacks' && (
+        <div className="space-y-3">
+          {feedbacks.length === 0 ? (
+            <div className="bg-white p-8 rounded-xl border text-center text-sm text-gray-500">
+              No website feedback submitted yet.
+            </div>
+          ) : (
+            feedbacks.map((fb) => (
+              <div key={fb.id} className="bg-white p-5 rounded-xl border flex flex-wrap items-start justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <MessageSquare className="w-4 h-4 text-emerald-700" />
+                    <span className="font-bold text-gray-900 text-sm">{fb.name}</span>
+                    <span className="text-xs text-gray-500">({fb.email})</span>
+                  </div>
+                  <p className="text-sm text-gray-700">{fb.message}</p>
+                  {fb.createdAt && (
+                    <p className="text-[11px] text-gray-400">{new Date(fb.createdAt).toLocaleString()}</p>
+                  )}
+                </div>
+                <button
+                  onClick={() => deleteFeedback(fb.id)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-50 text-red-600 text-xs font-semibold hover:bg-red-100 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Delete
+                </button>
+              </div>
+            ))
+          )}
         </div>
       )}
     </div>

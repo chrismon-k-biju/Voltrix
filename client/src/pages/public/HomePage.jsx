@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
+import { useData } from '../../context/DataContext';
 import { ArrowRight, CheckCircle2, Star } from 'lucide-react';
 
 const HERO_IMAGES = [
@@ -34,15 +35,40 @@ const TESTIMONIALS = [
 ];
 
 export default function HomePage() {
+  const { turfs, bookings, reviews, adminSettings, addFeedback } = useData();
   const [feedback, setFeedback] = useState({ name: '', email: '', message: '' });
   const [submitted, setSubmitted] = useState(false);
+  const [feedbackError, setFeedbackError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleFeedback = (e) => {
+  const liveTestimonials =
+    reviews.length > 0
+      ? reviews.slice(0, 3).map((r) => ({
+          quote: r.comment,
+          author: r.author,
+          place: r.turfName,
+          rating: Number(r.rating) || 5
+        }))
+      : TESTIMONIALS.map((t) => ({ ...t, rating: 5 }));
+
+  const activeTurfCount = turfs.filter((t) => t.status !== 'Inactive').length;
+  const cityCount = (adminSettings?.cities || []).length;
+
+  const handleFeedback = async (e) => {
     e.preventDefault();
     if (!feedback.message.trim()) return;
-    setSubmitted(true);
-    setFeedback({ name: '', email: '', message: '' });
-    setTimeout(() => setSubmitted(false), 4000);
+    setFeedbackError('');
+    setSubmitting(true);
+    try {
+      await addFeedback(feedback);
+      setSubmitted(true);
+      setFeedback({ name: '', email: '', message: '' });
+      setTimeout(() => setSubmitted(false), 4000);
+    } catch (err) {
+      setFeedbackError(err.message || 'Could not submit feedback. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -128,16 +154,16 @@ export default function HomePage() {
             </p>
             <div className="grid grid-cols-3 gap-4 pt-4 max-w-md">
               <div className="bg-white/5 border border-white/10 rounded-xl p-4">
-                <p className="text-2xl font-bold text-emerald-400">10+</p>
-                <p className="text-xs text-gray-400 mt-1">Districts</p>
+                <p className="text-2xl font-bold text-emerald-400">{cityCount || 10}+</p>
+                <p className="text-xs text-gray-400 mt-1">Cities / Areas</p>
               </div>
               <div className="bg-white/5 border border-white/10 rounded-xl p-4">
-                <p className="text-2xl font-bold text-emerald-400">50+</p>
-                <p className="text-xs text-gray-400 mt-1">Partner Turfs</p>
+                <p className="text-2xl font-bold text-emerald-400">{activeTurfCount}</p>
+                <p className="text-xs text-gray-400 mt-1">Active Turfs</p>
               </div>
               <div className="bg-white/5 border border-white/10 rounded-xl p-4">
-                <p className="text-2xl font-bold text-emerald-400">10k+</p>
-                <p className="text-xs text-gray-400 mt-1">Happy Players</p>
+                <p className="text-2xl font-bold text-emerald-400">{bookings.length}</p>
+                <p className="text-xs text-gray-400 mt-1">Total Bookings</p>
               </div>
             </div>
           </div>
@@ -157,14 +183,14 @@ export default function HomePage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16">
-            {TESTIMONIALS.map((t, idx) => (
+            {liveTestimonials.map((t, idx) => (
               <div
                 key={idx}
                 className="bg-white rounded-2xl p-7 shadow-sm border border-gray-100 flex flex-col justify-between"
               >
                 <div>
                   <div className="flex gap-1 text-amber-400 mb-4">
-                    {[...Array(5)].map((_, s) => (
+                    {[...Array(t.rating || 5)].map((_, s) => (
                       <Star key={s} className="w-4 h-4 fill-current" />
                     ))}
                   </div>
@@ -190,6 +216,9 @@ export default function HomePage() {
               </div>
             ) : (
               <form onSubmit={handleFeedback} className="space-y-4">
+                {feedbackError && (
+                  <p className="p-3 rounded-xl bg-red-50 text-red-700 text-xs font-medium">{feedbackError}</p>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <input
                     type="text"
@@ -218,9 +247,10 @@ export default function HomePage() {
                 />
                 <button
                   type="submit"
-                  className="w-full py-3 rounded-xl bg-[#0b3929] text-white font-semibold hover:bg-[#105529] transition cursor-pointer"
+                  disabled={submitting}
+                  className="w-full py-3 rounded-xl bg-[#0b3929] text-white font-semibold hover:bg-[#105529] transition disabled:opacity-60 cursor-pointer"
                 >
-                  Submit Feedback
+                  {submitting ? 'Submitting...' : 'Submit Feedback'}
                 </button>
               </form>
             )}

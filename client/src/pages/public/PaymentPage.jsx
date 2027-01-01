@@ -27,6 +27,7 @@ export default function PaymentPage() {
   const [cardNumber, setCardNumber] = useState('');
   const [cardExpiry, setCardExpiry] = useState('');
   const [cardCvv, setCardCvv] = useState('');
+  const [selectedBank, setSelectedBank] = useState('State Bank of India (SBI)');
   const [paymentError, setPaymentError] = useState('');
   const [offerInput, setOfferInput] = useState('');
   const [appliedOffer, setAppliedOffer] = useState(null);
@@ -99,6 +100,13 @@ export default function PaymentPage() {
       const perSessionPaid = Math.round(amountDueNow / weeks);
       const perSessionBalance = Math.max(0, perSessionTotal - perSessionPaid);
 
+      const paymentReference =
+        paymentMethod === 'upi'
+          ? upiId.trim()
+          : paymentMethod === 'card'
+          ? `Card ****${cardNumber.replace(/\D/g, '').slice(-4)}`
+          : selectedBank;
+
       for (let w = 0; w < weeks; w++) {
         const sessionDate = addDays(draft.date, w * 7);
         const saved = await addBooking({
@@ -113,6 +121,8 @@ export default function PaymentPage() {
           time: draft.time,
           price: perSessionTotal,
           paymentType,
+          paymentMethod,
+          paymentReference,
           amountPaid: perSessionPaid,
           balanceDue: perSessionBalance,
           offerCode: appliedOffer?.code || '',
@@ -309,7 +319,11 @@ export default function PaymentPage() {
             {paymentMethod === 'netbanking' && (
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Choose Bank</label>
-                <select className="w-full px-4 py-2.5 rounded-xl border border-gray-300 bg-white">
+                <select
+                  value={selectedBank}
+                  onChange={(e) => setSelectedBank(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-gray-300 bg-white"
+                >
                   <option>State Bank of India (SBI)</option>
                   <option>HDFC Bank</option>
                   <option>Federal Bank</option>

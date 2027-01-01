@@ -263,7 +263,7 @@ export default function OwnerCalendar() {
                         onClick={() => { setBookingSlot(slot); setBookingError(''); }}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 cursor-pointer"
                       >
-                        <Plus className="w-3.5 h-3.5" /> Walk-in
+                        <Plus className="w-3.5 h-3.5" /> Book Walk-in
                       </button>
                     )}
                   </>

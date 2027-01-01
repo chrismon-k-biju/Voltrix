@@ -1,14 +1,20 @@
 import React, { useState, useMemo } from 'react';
 import { useData } from '../../context/DataContext';
-import { Search, Eye, X } from 'lucide-react';
+import { Search, Eye, X, ShieldPlus } from 'lucide-react';
+import { validateStrongPassword } from '../../utils/validation';
 
 export default function AdminUsers() {
-  const { users, bookings, updateUser, logAdminAction } = useData();
+  const { users, bookings, updateUser, createUserAccount, logAdminAction } = useData();
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('All');
   const [selectedUser, setSelectedUser] = useState(null);
   const [commType, setCommType] = useState('default');
   const [commVal, setCommVal] = useState(10);
+  const [showAddAdmin, setShowAddAdmin] = useState(false);
+  const [adminForm, setAdminForm] = useState({ name: '', email: '', phone: '', password: '' });
+  const [adminError, setAdminError] = useState('');
+  const [adminSaving, setAdminSaving] = useState(false);
+  const [adminNotice, setAdminNotice] = useState('');
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim();
@@ -55,9 +61,53 @@ export default function AdminUsers() {
     setSelectedUser({ ...selectedUser, commissionOverride: override });
   };
 
+  const handleCreateAdmin = async (e) => {
+    e.preventDefault();
+    setAdminError('');
+    const pwdErr = validateStrongPassword(adminForm.password);
+    if (pwdErr) {
+      setAdminError(pwdErr);
+      return;
+    }
+    setAdminSaving(true);
+    try {
+      const created = await createUserAccount({
+        name: adminForm.name,
+        email: adminForm.email,
+        phone: adminForm.phone,
+        password: adminForm.password,
+        role: 'admin'
+      });
+      setAdminNotice(`Admin account created for ${created.name} (${created.email}). They can now sign in at /login.`);
+      setAdminForm({ name: '', email: '', phone: '', password: '' });
+      setShowAddAdmin(false);
+    } catch (err) {
+      setAdminError(err.message || 'Failed to create admin account.');
+    } finally {
+      setAdminSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <h2 className="text-2xl font-bold text-gray-900">User, Owner & Role Management</h2>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h2 className="text-2xl font-bold text-gray-900">User, Owner & Role Management</h2>
+        <button
+          onClick={() => { setShowAddAdmin(true); setAdminError(''); }}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 text-white text-sm font-semibold hover:bg-emerald-800 cursor-pointer"
+        >
+          <ShieldPlus className="w-4 h-4" /> Add Admin
+        </button>
+      </div>
+
+      {adminNotice && (
+        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm flex items-center justify-between gap-3">
+          <span>{adminNotice}</span>
+          <button onClick={() => setAdminNotice('')} className="text-emerald-700 hover:text-emerald-950 cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       <div className="bg-white p-4 rounded-xl shadow-xs border border-gray-100 flex flex-wrap gap-3">
         <div className="relative flex-1 min-w-[220px]">
@@ -207,6 +257,70 @@ export default function AdminUsers() {
                 )}
               </div>
             </div>
+          </div>
+        </div>
+      )}
+      {/* Create Admin Modal */}
+      {showAddAdmin && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                <ShieldPlus className="w-5 h-5 text-emerald-700" /> Create Admin Account
+              </h3>
+              <button onClick={() => setShowAddAdmin(false)} className="text-gray-400 hover:text-gray-700 cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            {adminError && (
+              <div className="mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+                {adminError}
+              </div>
+            )}
+            <form onSubmit={handleCreateAdmin} className="space-y-3">
+              <input
+                type="text"
+                required
+                placeholder="Full Name"
+                value={adminForm.name}
+                onChange={(e) => setAdminForm({ ...adminForm, name: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
+              />
+              <input
+                type="email"
+                required
+                placeholder="Admin Login Email"
+                value={adminForm.email}
+                onChange={(e) => setAdminForm({ ...adminForm, email: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
+              />
+              <input
+                type="tel"
+                required
+                placeholder="Phone Number"
+                value={adminForm.phone}
+                onChange={(e) => setAdminForm({ ...adminForm, phone: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
+              />
+              <input
+                type="password"
+                required
+                placeholder="Strong Password (Aa1@...)"
+                value={adminForm.password}
+                onChange={(e) => setAdminForm({ ...adminForm, password: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
+              />
+              <p className="text-[11px] text-gray-500">
+                Must be 8+ chars with uppercase, lowercase, number, and special character.
+              </p>
+              <button
+                type="submit"
+                disabled={adminSaving}
+                className="w-full py-2.5 rounded-xl bg-emerald-700 text-white font-semibold hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
+              >
+                {adminSaving ? 'Creating Admin...' : 'Create Admin Account'}
+              </button>
+            </form>
           </div>
         </div>
       )}

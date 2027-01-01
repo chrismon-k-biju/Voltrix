@@ -4,14 +4,16 @@ import { useData } from '../../context/DataContext';
 import { Star, Flag } from 'lucide-react';
 
 export default function OwnerReviews() {
-  const { activeTurf } = useOutletContext();
+  const { activeTurf, ownedTurfs = [] } = useOutletContext();
   const { reviews, replyToReview, flagReview, addDispute } = useData();
   const [replyDrafts, setReplyDrafts] = useState({});
   const [showAll, setShowAll] = useState(false);
 
+  const ownedIds = new Set(ownedTurfs.map((t) => t._id));
+  const ownerScopedReviews = reviews.filter((r) => ownedIds.has(r.turfId));
   const visibleReviews = showAll || !activeTurf
-    ? reviews
-    : reviews.filter((r) => r.turfId === activeTurf._id);
+    ? ownerScopedReviews
+    : ownerScopedReviews.filter((r) => r.turfId === activeTurf._id);
 
   const submitReply = (id) => {
     const text = (replyDrafts[id] || '').trim();

@@ -1,12 +1,17 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { api } from '../services/api';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import { createUserWithEmailAndPassword, signOut } from 'firebase/auth';
+import { isFirebaseConfigured, secondaryAuth } from '../firebase';
+import { firebaseService } from '../services/firebaseService';
 import { isSlotBlocked } from '../utils/slots';
+import { validateStrongPassword } from '../utils/validation';
 
 const DataContext = createContext(null);
 
 const SEED_TURFS = [
   {
     _id: 'turf-1',
+    ownerId: 'demo-owner',
+    ownerEmail: 'owner@voltrix.com',
     name: 'Central Arena - 5s Football',
     location: 'Alappuzha, Kerala',
     type: 'Football',
@@ -32,6 +37,8 @@ const SEED_TURFS = [
   },
   {
     _id: 'turf-2',
+    ownerId: 'demo-owner',
+    ownerEmail: 'owner@voltrix.com',
     name: 'North End Cricket Nets',
     location: 'Ernakulam, Kerala',
     type: 'Cricket, Football',
@@ -57,6 +64,8 @@ const SEED_TURFS = [
   },
   {
     _id: 'turf-3',
+    ownerId: 'u-3',
+    ownerEmail: 'justin@voltrix.com',
     name: 'Greenfield Sports Arena',
     location: 'Calicut, Kerala',
     type: 'Football, Tennis',
@@ -82,6 +91,8 @@ const SEED_TURFS = [
   },
   {
     _id: 'turf-4',
+    ownerId: 'u-3',
+    ownerEmail: 'justin@voltrix.com',
     name: 'Riverside Badminton & Basketball Hub',
     location: 'Trivandrum, Kerala',
     type: 'Badminton, Basketball',
@@ -131,6 +142,7 @@ const SEED_BOOKINGS = [
     checkInStatus: 'Pending',
     paymentStatus: 'Paid',
     refundStatus: 'None',
+    settled: false,
     qrCode: 'VTX-BK1001',
     createdAt: new Date().toISOString()
   },
@@ -154,6 +166,7 @@ const SEED_BOOKINGS = [
     checkInStatus: 'Checked In',
     paymentStatus: 'Advance Paid',
     refundStatus: 'None',
+    settled: false,
     qrCode: 'VTX-BK1002',
     createdAt: new Date().toISOString()
   },
@@ -177,6 +190,7 @@ const SEED_BOOKINGS = [
     checkInStatus: 'Completed',
     paymentStatus: 'Paid',
     refundStatus: 'None',
+    settled: true,
     qrCode: 'VTX-BK1003',
     createdAt: new Date(Date.now() - 86400000).toISOString()
   }
@@ -238,7 +252,7 @@ const SEED_AUDIT_LOGS = [
 const DEFAULT_ADMIN_SETTINGS = {
   platformName: 'VolTrix Turf Booking',
   commissionRate: 10,
-  commissionType: 'percent', // 'percent' | 'flat'
+  commissionType: 'percent',
   supportEmail: 'support@voltrix.com',
   autoApproveTurfs: false,
   defaultCancellationHours: 6,
@@ -256,73 +270,141 @@ function loadLS(key, fallback) {
 }
 
 export function DataProvider({ children }) {
-  const [turfs, setTurfs] = useState(() => loadLS('voltrix_turfs_v2', SEED_TURFS));
-  const [bookings, setBookings] = useState(() => loadLS('voltrix_bookings_v2', SEED_BOOKINGS));
-  const [users, setUsers] = useState(() => loadLS('voltrix_users_v2', SEED_USERS));
-  const [offers, setOffers] = useState(() => loadLS('voltrix_offers', SEED_OFFERS));
-  const [reviews, setReviews] = useState(() => loadLS('voltrix_reviews_v2', SEED_REVIEWS));
-  const [notifications, setNotifications] = useState(() => loadLS('voltrix_notifications_v2', SEED_NOTIFICATIONS));
-  const [favorites, setFavorites] = useState(() => loadLS('voltrix_favorites', {}));
-  const [disputes, setDisputes] = useState(() => loadLS('voltrix_disputes', SEED_DISPUTES));
-  const [auditLogs, setAuditLogs] = useState(() => loadLS('voltrix_audit_logs', SEED_AUDIT_LOGS));
-  const [settledBookingIds, setSettledBookingIds] = useState(() => loadLS('voltrix_settled_bookings', ['bk-1003']));
+  const [turfs, setTurfs] = useState(() => {
+    if (isFirebaseConfigured) return [];
+    const loaded = loadLS('voltrix_turfs_v2', SEED_TURFS);
+    const seedOwnerMap = Object.fromEntries(
+      SEED_TURFS.map((t) => [t._id, { ownerId: t.ownerId, ownerEmail: t.ownerEmail }])
+    );
+    return loaded.map((t) =>
+      !t.ownerId && seedOwnerMap[t._id] ? { ...t, ...seedOwnerMap[t._id] } : t
+    );
+  });
+  const [bookings, setBookings] = useState(() => (isFirebaseConfigured ? [] : loadLS('voltrix_bookings_v2', SEED_BOOKINGS)));
+  const [users, setUsers] = useState(() => (isFirebaseConfigured ? [] : loadLS('voltrix_users_v2', SEED_USERS)));
+  const [offers, setOffers] = useState(() => (isFirebaseConfigured ? [] : loadLS('voltrix_offers', SEED_OFFERS)));
+  const [reviews, setReviews] = useState(() => (isFirebaseConfigured ? [] : loadLS('voltrix_reviews_v2', SEED_REVIEWS)));
+  const [notifications, setNotifications] = useState(() => (isFirebaseConfigured ? [] : loadLS('voltrix_notifications_v2', SEED_NOTIFICATIONS)));
+  const [favorites, setFavorites] = useState(() => (isFirebaseConfigured ? {} : loadLS('voltrix_favorites', {})));
+  const [disputes, setDisputes] = useState(() => (isFirebaseConfigured ? [] : loadLS('voltrix_disputes', SEED_DISPUTES)));
+  const [feedbacks, setFeedbacks] = useState(() => (isFirebaseConfigured ? [] : loadLS('voltrix_feedbacks', [])));
+  const [auditLogs, setAuditLogs] = useState(() => (isFirebaseConfigured ? [] : loadLS('voltrix_audit_logs', SEED_AUDIT_LOGS)));
+  const [localSettledIds, setLocalSettledIds] = useState(() => loadLS('voltrix_settled_bookings', ['bk-1003']));
   const [adminSettings, setAdminSettings] = useState(() => ({
     ...DEFAULT_ADMIN_SETTINGS,
-    ...loadLS('voltrix_admin_settings', DEFAULT_ADMIN_SETTINGS)
+    ...(isFirebaseConfigured ? {} : loadLS('voltrix_admin_settings', DEFAULT_ADMIN_SETTINGS))
   }));
-  const [backendConnected, setBackendConnected] = useState(false);
+  const [backendConnected, setBackendConnected] = useState(isFirebaseConfigured);
 
-  const syncFromBackend = useCallback(async () => {
-    try {
-      const [remoteTurfs, remoteBookings, remoteUsers] = await Promise.all([
-        api.getTurfs(true),
-        api.getBookings(),
-        api.getUsers()
-      ]);
-      if (Array.isArray(remoteTurfs) && remoteTurfs.length > 0) setTurfs(remoteTurfs);
-      if (Array.isArray(remoteBookings) && remoteBookings.length > 0) setBookings(remoteBookings);
-      if (Array.isArray(remoteUsers) && remoteUsers.length > 0) setUsers(remoteUsers);
-      setBackendConnected(true);
-    } catch {
-      setBackendConnected(false);
-    }
+  // Live Firestore subscriptions when Firebase is configured
+  useEffect(() => {
+    if (!firebaseService.isReady()) return;
+
+    firebaseService
+      .seedIfEmpty({
+        turfs: SEED_TURFS,
+        offers: SEED_OFFERS,
+        settings: DEFAULT_ADMIN_SETTINGS
+      })
+      .catch((err) => console.error('Firestore seed error:', err));
+
+    const unsubs = [
+      firebaseService.subscribeCollection('turfs', (data) => {
+        setTurfs(data);
+        setBackendConnected(true);
+      }),
+      firebaseService.subscribeCollection('bookings', (data) => {
+        setBookings(
+          [...data].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+        );
+      }),
+      firebaseService.subscribeCollection('users', (data) => setUsers(data)),
+      firebaseService.subscribeCollection('offers', (data) => setOffers(data)),
+      firebaseService.subscribeCollection('reviews', (data) => setReviews(data)),
+      firebaseService.subscribeCollection('notifications', (data) => {
+        setNotifications(
+          [...data].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+        );
+      }),
+      firebaseService.subscribeCollection('disputes', (data) => setDisputes(data)),
+      firebaseService.subscribeCollection('feedbacks', (data) => {
+        setFeedbacks(
+          [...data].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+        );
+      }),
+      firebaseService.subscribeCollection('auditLogs', (data) => {
+        setAuditLogs(
+          [...data].sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')))
+        );
+      }),
+      firebaseService.subscribeCollection('favorites', (docs) => {
+        const map = {};
+        docs.forEach((d) => {
+          map[d.id] = Array.isArray(d.turfIds) ? d.turfIds : [];
+        });
+        setFavorites(map);
+      }),
+      firebaseService.subscribeDoc('settings', 'platform', (docData) => {
+        if (docData) setAdminSettings({ ...DEFAULT_ADMIN_SETTINGS, ...docData });
+      })
+    ];
+
+    return () => unsubs.forEach((u) => u && u());
   }, []);
 
-  useEffect(() => {
-    syncFromBackend();
-  }, [syncFromBackend]);
+  // LocalStorage persistence ONLY when running without Firebase configured
+  useEffect(() => { if (!isFirebaseConfigured) localStorage.setItem('voltrix_turfs_v2', JSON.stringify(turfs)); }, [turfs]);
+  useEffect(() => { if (!isFirebaseConfigured) localStorage.setItem('voltrix_bookings_v2', JSON.stringify(bookings)); }, [bookings]);
+  useEffect(() => { if (!isFirebaseConfigured) localStorage.setItem('voltrix_users_v2', JSON.stringify(users)); }, [users]);
+  useEffect(() => { if (!isFirebaseConfigured) localStorage.setItem('voltrix_offers', JSON.stringify(offers)); }, [offers]);
+  useEffect(() => { if (!isFirebaseConfigured) localStorage.setItem('voltrix_reviews_v2', JSON.stringify(reviews)); }, [reviews]);
+  useEffect(() => { if (!isFirebaseConfigured) localStorage.setItem('voltrix_notifications_v2', JSON.stringify(notifications)); }, [notifications]);
+  useEffect(() => { if (!isFirebaseConfigured) localStorage.setItem('voltrix_favorites', JSON.stringify(favorites)); }, [favorites]);
+  useEffect(() => { if (!isFirebaseConfigured) localStorage.setItem('voltrix_disputes', JSON.stringify(disputes)); }, [disputes]);
+  useEffect(() => { if (!isFirebaseConfigured) localStorage.setItem('voltrix_feedbacks', JSON.stringify(feedbacks)); }, [feedbacks]);
+  useEffect(() => { if (!isFirebaseConfigured) localStorage.setItem('voltrix_audit_logs', JSON.stringify(auditLogs)); }, [auditLogs]);
+  useEffect(() => { if (!isFirebaseConfigured) localStorage.setItem('voltrix_settled_bookings', JSON.stringify(localSettledIds)); }, [localSettledIds]);
+  useEffect(() => { if (!isFirebaseConfigured) localStorage.setItem('voltrix_admin_settings', JSON.stringify(adminSettings)); }, [adminSettings]);
 
-  useEffect(() => { localStorage.setItem('voltrix_turfs_v2', JSON.stringify(turfs)); }, [turfs]);
-  useEffect(() => { localStorage.setItem('voltrix_bookings_v2', JSON.stringify(bookings)); }, [bookings]);
-  useEffect(() => { localStorage.setItem('voltrix_users_v2', JSON.stringify(users)); }, [users]);
-  useEffect(() => { localStorage.setItem('voltrix_offers', JSON.stringify(offers)); }, [offers]);
-  useEffect(() => { localStorage.setItem('voltrix_reviews_v2', JSON.stringify(reviews)); }, [reviews]);
-  useEffect(() => { localStorage.setItem('voltrix_notifications_v2', JSON.stringify(notifications)); }, [notifications]);
-  useEffect(() => { localStorage.setItem('voltrix_favorites', JSON.stringify(favorites)); }, [favorites]);
-  useEffect(() => { localStorage.setItem('voltrix_disputes', JSON.stringify(disputes)); }, [disputes]);
-  useEffect(() => { localStorage.setItem('voltrix_audit_logs', JSON.stringify(auditLogs)); }, [auditLogs]);
-  useEffect(() => { localStorage.setItem('voltrix_settled_bookings', JSON.stringify(settledBookingIds)); }, [settledBookingIds]);
-  useEffect(() => { localStorage.setItem('voltrix_admin_settings', JSON.stringify(adminSettings)); }, [adminSettings]);
+  const settledBookingIds = useMemo(() => {
+    if (isFirebaseConfigured) {
+      return bookings.filter((b) => b.settled).map((b) => b._id);
+    }
+    return localSettledIds;
+  }, [bookings, localSettledIds]);
 
-  const pushNotification = (notif) => {
-    setNotifications((prev) => [
-      { id: `n-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, time: 'Just now', read: false, audience: 'all', ...notif },
-      ...prev
-    ]);
+  const syncFromBackend = useCallback(async () => {
+    // Firestore uses live onSnapshot listeners automatically
+  }, []);
+
+  const pushNotification = async (notif) => {
+    const payload = {
+      time: 'Just now',
+      read: false,
+      audience: 'all',
+      createdAt: new Date().toISOString(),
+      ...notif
+    };
+    if (firebaseService.isReady()) {
+      await firebaseService.createItem('notifications', payload);
+    } else {
+      setNotifications((prev) => [{ id: `n-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, ...payload }, ...prev]);
+    }
   };
 
-  const logAdminAction = (action, target, details = '', actor = 'Admin User') => {
-    setAuditLogs((prev) => [
-      {
-        id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        actor,
-        action,
-        target,
-        details,
-        timestamp: new Date().toISOString()
-      },
-      ...prev
-    ]);
+  const logAdminAction = async (action, target, details = '', actor = 'Admin User') => {
+    const payload = {
+      actor,
+      action,
+      target,
+      details,
+      timestamp: new Date().toISOString()
+    };
+    if (firebaseService.isReady()) {
+      await firebaseService.createItem('auditLogs', payload);
+    } else {
+      setAuditLogs((prev) => [{ id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, ...payload }, ...prev]);
+    }
   };
 
   const calculateCommission = (booking) => {
@@ -354,51 +436,36 @@ export function DataProvider({ children }) {
       featured: false,
       approvalStatus,
       status: approvalStatus === 'Approved' ? 'Active' : 'Inactive',
+      createdAt: new Date().toISOString(),
       ...turfData
     };
-    try {
-      const saved = await api.createTurf(payload);
-      const merged = { ...payload, ...saved };
-      setTurfs((prev) => [merged, ...prev]);
-      pushNotification({
-        audience: 'admin',
-        type: 'turf',
-        title: approvalStatus === 'Pending' ? 'New Turf Pending Verification' : 'New Turf Listed',
-        message: `${merged.name} (${merged.location}) was submitted.`
-      });
-      return merged;
-    } catch {
-      setBackendConnected(false);
-      const localTurf = { _id: `turf-${Date.now()}`, ...payload };
-      setTurfs((prev) => [localTurf, ...prev]);
-      pushNotification({
-        audience: 'admin',
-        type: 'turf',
-        title: approvalStatus === 'Pending' ? 'New Turf Pending Verification' : 'New Turf Listed',
-        message: `${localTurf.name} (${localTurf.location}) was submitted.`
-      });
-      return localTurf;
+
+    let saved;
+    if (firebaseService.isReady()) {
+      saved = await firebaseService.createItem('turfs', payload);
+    } else {
+      saved = { _id: `turf-${Date.now()}`, ...payload };
+      setTurfs((prev) => [saved, ...prev]);
     }
+
+    await pushNotification({
+      audience: 'admin',
+      type: 'turf',
+      title: approvalStatus === 'Pending' ? 'New Turf Pending Verification' : 'New Turf Listed',
+      message: `${saved.name} (${saved.location}) was submitted.`
+    });
+    return saved;
   };
 
   const updateTurf = async (id, updates) => {
-    try {
-      const saved = await api.updateTurf(id, updates);
-      setTurfs((prev) => prev.map((t) => (t._id === id ? { ...t, ...saved, ...updates } : t)));
-      return saved;
-    } catch {
-      setBackendConnected(false);
-      setTurfs((prev) => prev.map((t) => (t._id === id ? { ...t, ...updates } : t)));
+    if (firebaseService.isReady()) {
+      return await firebaseService.updateItem('turfs', id, updates);
     }
+    setTurfs((prev) => prev.map((t) => (t._id === id ? { ...t, ...updates } : t)));
   };
 
   const deactivateTurf = async (id) => {
-    try {
-      await api.deleteTurf(id);
-    } catch {
-      setBackendConnected(false);
-    }
-    setTurfs((prev) => prev.map((t) => (t._id === id ? { ...t, status: 'Inactive' } : t)));
+    await updateTurf(id, { status: 'Inactive' });
   };
 
   const toggleSlotBlock = async (turfId, dateStr, slot, reason = 'Maintenance') => {
@@ -454,6 +521,7 @@ export function DataProvider({ children }) {
       balanceDue: 0,
       paymentStatus: 'Paid',
       refundStatus: 'None',
+      settled: false,
       slots: requestedSlots,
       time: requestedSlots.join(', '),
       qrCode: `VTX-${Date.now().toString(36).toUpperCase()}`,
@@ -461,40 +529,28 @@ export function DataProvider({ children }) {
       ...bookingData
     };
 
-    try {
-      const saved = await api.createBooking(enriched);
-      const merged = { ...enriched, ...saved };
-      setBookings((prev) => [merged, ...prev]);
-      pushNotification({
-        audience: 'all',
-        type: 'booking',
-        title: 'Booking Confirmed',
-        message: `${merged.customerName} booked ${merged.turfName} (${merged.date} • ${merged.time}).`
-      });
-      return merged;
-    } catch {
-      setBackendConnected(false);
-      const localBooking = { _id: `bk-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, ...enriched };
-      setBookings((prev) => [localBooking, ...prev]);
-      pushNotification({
-        audience: 'all',
-        type: 'booking',
-        title: 'Booking Confirmed',
-        message: `${localBooking.customerName} booked ${localBooking.turfName} (${localBooking.date} • ${localBooking.time}).`
-      });
-      return localBooking;
+    let saved;
+    if (firebaseService.isReady()) {
+      saved = await firebaseService.createItem('bookings', enriched);
+    } else {
+      saved = { _id: `bk-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, ...enriched };
+      setBookings((prev) => [saved, ...prev]);
     }
+
+    await pushNotification({
+      audience: 'all',
+      type: 'booking',
+      title: 'Booking Confirmed',
+      message: `${saved.customerName} booked ${saved.turfName} (${saved.date} • ${saved.time}).`
+    });
+    return saved;
   };
 
   const updateBooking = async (id, updates) => {
-    try {
-      const saved = await api.updateBooking(id, updates);
-      setBookings((prev) => prev.map((b) => (b._id === id ? { ...b, ...saved, ...updates } : b)));
-      return saved;
-    } catch {
-      setBackendConnected(false);
-      setBookings((prev) => prev.map((b) => (b._id === id ? { ...b, ...updates } : b)));
+    if (firebaseService.isReady()) {
+      return await firebaseService.updateItem('bookings', id, updates);
     }
+    setBookings((prev) => prev.map((b) => (b._id === id ? { ...b, ...updates } : b)));
   };
 
   const cancelBooking = async (booking) => {
@@ -512,7 +568,7 @@ export function DataProvider({ children }) {
       refundStatus: eligibleForRefund ? 'Refund Initiated (100%)' : `Non-refundable (within ${policyHrs}h policy)`
     });
 
-    pushNotification({
+    await pushNotification({
       audience: 'all',
       type: 'cancellation',
       title: 'Booking Cancelled',
@@ -538,7 +594,7 @@ export function DataProvider({ children }) {
     if (conflict) throw new Error('That slot is already booked. Pick another time.');
 
     await updateBooking(bookingId, { date: newDate, time: newSlot, slots: [newSlot] });
-    pushNotification({
+    await pushNotification({
       audience: 'user',
       type: 'booking',
       title: 'Booking Rescheduled',
@@ -546,69 +602,158 @@ export function DataProvider({ children }) {
     });
   };
 
-  // User actions
-  const updateUser = async (id, updates) => {
-    try {
-      const saved = await api.updateUser(id, updates);
-      setUsers((prev) => prev.map((u) => (u._id === id ? { ...u, ...saved, ...updates } : u)));
-      return saved;
-    } catch {
-      setBackendConnected(false);
-      setUsers((prev) => prev.map((u) => (u._id === id ? { ...u, ...updates } : u)));
+  // User actions (including Admin creating a new Owner or Admin account without logging out)
+  const createUserAccount = async ({ name, email, phone, password, role = 'owner' }) => {
+    const pwdErr = validateStrongPassword(password);
+    if (pwdErr) throw new Error(pwdErr);
+    const normalizedEmail = email.trim().toLowerCase();
+    const roleLabel = role === 'admin' ? 'Admin' : role === 'owner' ? 'Owner' : 'User';
+
+    if (firebaseService.isReady() && secondaryAuth) {
+      try {
+        const cred = await createUserWithEmailAndPassword(secondaryAuth, normalizedEmail, password);
+        const profile = await firebaseService.setItem('users', cred.user.uid, {
+          name: name.trim(),
+          email: normalizedEmail,
+          phone: phone.trim(),
+          role,
+          status: 'Active',
+          createdAt: new Date().toISOString()
+        });
+        await signOut(secondaryAuth);
+        await logAdminAction(`Created ${roleLabel} Account`, normalizedEmail, `Created ${role} account for ${name.trim()}`);
+        return profile;
+      } catch (err) {
+        const code = err?.code || '';
+        if (code === 'auth/email-already-in-use') throw new Error('An account with this email already exists.');
+        if (code === 'auth/weak-password') throw new Error('Password must be at least 6 characters.');
+        if (code === 'auth/invalid-email') throw new Error('Please enter a valid email address.');
+        throw new Error(err?.message || `Failed to create ${roleLabel.toLowerCase()} account.`);
+      }
     }
+
+    const localUsers = loadLS('voltrix_local_users', []);
+    if (
+      users.some((u) => u.email?.toLowerCase() === normalizedEmail) ||
+      localUsers.some((u) => u.email?.toLowerCase() === normalizedEmail)
+    ) {
+      throw new Error('An account with this email already exists.');
+    }
+    const createdUser = {
+      _id: `${role}-${Date.now()}`,
+      name: name.trim(),
+      email: normalizedEmail,
+      phone: phone.trim(),
+      role,
+      status: 'Active',
+      createdAt: new Date().toISOString()
+    };
+    localStorage.setItem(
+      'voltrix_local_users',
+      JSON.stringify([{ ...createdUser, password }, ...localUsers.filter((u) => u.email?.toLowerCase() !== normalizedEmail)])
+    );
+    setUsers((prev) => [createdUser, ...prev.filter((u) => u.email?.toLowerCase() !== normalizedEmail)]);
+    await logAdminAction(`Created ${roleLabel} Account`, normalizedEmail, `Created ${role} account for ${name.trim()}`);
+    return createdUser;
+  };
+
+  const updateUser = async (id, updates) => {
+    if (firebaseService.isReady()) {
+      return await firebaseService.setItem('users', id, updates);
+    }
+    setUsers((prev) => prev.map((u) => (u._id === id ? { ...u, ...updates } : u)));
   };
 
   // Favorites
-  const toggleFavorite = (userId, turfId) => {
+  const toggleFavorite = async (userId, turfId) => {
     if (!userId) return;
-    setFavorites((prev) => {
-      const list = prev[userId] || [];
-      const next = list.includes(turfId) ? list.filter((id) => id !== turfId) : [...list, turfId];
-      return { ...prev, [userId]: next };
-    });
+    const list = favorites[userId] || [];
+    const next = list.includes(turfId) ? list.filter((id) => id !== turfId) : [...list, turfId];
+    if (firebaseService.isReady()) {
+      await firebaseService.setItem('favorites', userId, { turfIds: next });
+    } else {
+      setFavorites((prev) => ({ ...prev, [userId]: next }));
+    }
   };
 
   // Offer actions
-  const addOffer = (offer) => {
-    setOffers((prev) => [{ id: `off-${Date.now()}`, active: true, ...offer }, ...prev]);
+  const addOffer = async (offer) => {
+    const payload = { active: true, ...offer };
+    if (firebaseService.isReady()) {
+      await firebaseService.createItem('offers', payload);
+    } else {
+      setOffers((prev) => [{ id: `off-${Date.now()}`, ...payload }, ...prev]);
+    }
   };
-  const toggleOffer = (id) => {
-    setOffers((prev) => prev.map((o) => (o.id === id ? { ...o, active: !o.active } : o)));
+
+  const toggleOffer = async (id) => {
+    const target = offers.find((o) => o.id === id);
+    if (!target) return;
+    if (firebaseService.isReady()) {
+      await firebaseService.updateItem('offers', id, { active: !target.active });
+    } else {
+      setOffers((prev) => prev.map((o) => (o.id === id ? { ...o, active: !o.active } : o)));
+    }
   };
-  const deleteOffer = (id) => {
-    setOffers((prev) => prev.filter((o) => o.id !== id));
+
+  const deleteOffer = async (id) => {
+    if (firebaseService.isReady()) {
+      await firebaseService.deleteItem('offers', id);
+    } else {
+      setOffers((prev) => prev.filter((o) => o.id !== id));
+    }
   };
 
   // Review actions
-  const addReview = (review) => {
-    setReviews((prev) => [
-      { id: `rev-${Date.now()}`, date: new Date().toISOString().split('T')[0], reply: '', flagged: false, ...review },
-      ...prev
-    ]);
+  const addReview = async (review) => {
+    const payload = { date: new Date().toISOString().split('T')[0], reply: '', flagged: false, ...review };
+    if (firebaseService.isReady()) {
+      await firebaseService.createItem('reviews', payload);
+    } else {
+      setReviews((prev) => [{ id: `rev-${Date.now()}`, ...payload }, ...prev]);
+    }
   };
-  const replyToReview = (id, reply) => {
-    setReviews((prev) => prev.map((r) => (r.id === id ? { ...r, reply } : r)));
+
+  const replyToReview = async (id, reply) => {
+    if (firebaseService.isReady()) {
+      await firebaseService.updateItem('reviews', id, { reply });
+    } else {
+      setReviews((prev) => prev.map((r) => (r.id === id ? { ...r, reply } : r)));
+    }
   };
-  const flagReview = (id) => {
-    setReviews((prev) => prev.map((r) => (r.id === id ? { ...r, flagged: true } : r)));
+
+  const flagReview = async (id) => {
+    if (firebaseService.isReady()) {
+      await firebaseService.updateItem('reviews', id, { flagged: true });
+    } else {
+      setReviews((prev) => prev.map((r) => (r.id === id ? { ...r, flagged: true } : r)));
+    }
   };
-  const deleteReview = (id) => {
+
+  const deleteReview = async (id) => {
     const rev = reviews.find((r) => r.id === id);
-    setReviews((prev) => prev.filter((r) => r.id !== id));
-    if (rev) logAdminAction('Removed Review', rev.turfName, `Removed review by ${rev.author}`);
+    if (firebaseService.isReady()) {
+      await firebaseService.deleteItem('reviews', id);
+    } else {
+      setReviews((prev) => prev.filter((r) => r.id !== id));
+    }
+    if (rev) await logAdminAction('Removed Review', rev.turfName, `Removed review by ${rev.author}`);
   };
 
   // Dispute actions
-  const addDispute = (dispute) => {
+  const addDispute = async (dispute) => {
     const item = {
-      id: `dsp-${Date.now()}`,
       status: 'Open',
       resolutionNote: '',
       createdAt: new Date().toISOString().split('T')[0],
       ...dispute
     };
-    setDisputes((prev) => [item, ...prev]);
-    pushNotification({
+    if (firebaseService.isReady()) {
+      await firebaseService.createItem('disputes', item);
+    } else {
+      setDisputes((prev) => [{ id: `dsp-${Date.now()}`, ...item }, ...prev]);
+    }
+    await pushNotification({
       audience: 'admin',
       type: 'dispute',
       title: `New Dispute: ${item.type}`,
@@ -618,9 +763,13 @@ export function DataProvider({ children }) {
 
   const resolveDispute = async (id, resolutionNote, issueRefund = false) => {
     const target = disputes.find((d) => d.id === id);
-    setDisputes((prev) =>
-      prev.map((d) => (d.id === id ? { ...d, status: 'Resolved', resolutionNote } : d))
-    );
+    if (firebaseService.isReady()) {
+      await firebaseService.updateItem('disputes', id, { status: 'Resolved', resolutionNote });
+    } else {
+      setDisputes((prev) =>
+        prev.map((d) => (d.id === id ? { ...d, status: 'Resolved', resolutionNote } : d))
+      );
+    }
     if (issueRefund && target?.bookingId) {
       await updateBooking(target.bookingId, {
         bookingStatus: 'Cancelled',
@@ -628,28 +777,75 @@ export function DataProvider({ children }) {
         refundStatus: 'Admin Refund Override Issued'
       });
     }
-    logAdminAction(
+    await logAdminAction(
       issueRefund ? 'Resolved Dispute + Refund' : 'Resolved Dispute',
       target?.turfName || id,
       resolutionNote
     );
   };
 
+  // Feedback actions (HomePage contact/feedback form -> Firestore)
+  const addFeedback = async ({ name, email, message }) => {
+    const payload = {
+      name: name.trim(),
+      email: email.trim().toLowerCase(),
+      message: message.trim(),
+      createdAt: new Date().toISOString()
+    };
+    if (firebaseService.isReady()) {
+      await firebaseService.createItem('feedbacks', payload);
+    } else {
+      setFeedbacks((prev) => [{ id: `fb-${Date.now()}`, ...payload }, ...prev]);
+    }
+    try {
+      await pushNotification({
+        audience: 'admin',
+        type: 'feedback',
+        title: 'New User Feedback',
+        message: `${payload.name}: "${payload.message.slice(0, 80)}"`
+      });
+    } catch {
+      // Guest feedback still succeeds even when notifications require authentication
+    }
+  };
+
+  const deleteFeedback = async (id) => {
+    if (firebaseService.isReady()) {
+      await firebaseService.deleteItem('feedbacks', id);
+    } else {
+      setFeedbacks((prev) => prev.filter((f) => f.id !== id));
+    }
+  };
+
   // Settlements
-  const markBookingSettled = (bookingId) => {
-    setSettledBookingIds((prev) => (prev.includes(bookingId) ? prev : [...prev, bookingId]));
-    logAdminAction('Settled Owner Payout', bookingId, 'Marked payout as settled');
+  const markBookingSettled = async (bookingId) => {
+    if (firebaseService.isReady()) {
+      await firebaseService.updateItem('bookings', bookingId, { settled: true });
+    } else {
+      setLocalSettledIds((prev) => (prev.includes(bookingId) ? prev : [...prev, bookingId]));
+    }
+    await logAdminAction('Settled Owner Payout', bookingId, 'Marked payout as settled');
   };
 
   // Notification actions
-  const markAllNotificationsRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  const markAllNotificationsRead = async () => {
+    if (firebaseService.isReady()) {
+      const unread = notifications.filter((n) => !n.read);
+      await Promise.all(unread.map((n) => firebaseService.updateItem('notifications', n.id, { read: true })));
+    } else {
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    }
   };
 
   // Admin settings actions
-  const updateAdminSettings = (updates) => {
-    setAdminSettings((prev) => ({ ...prev, ...updates }));
-    logAdminAction('Updated Platform Config', 'Settings', Object.keys(updates).join(', '));
+  const updateAdminSettings = async (updates) => {
+    const next = { ...adminSettings, ...updates };
+    if (firebaseService.isReady()) {
+      await firebaseService.setItem('settings', 'platform', next);
+    } else {
+      setAdminSettings(next);
+    }
+    await logAdminAction('Updated Platform Config', 'Settings', Object.keys(updates).join(', '));
   };
 
   return (
@@ -663,6 +859,7 @@ export function DataProvider({ children }) {
         notifications,
         favorites,
         disputes,
+        feedbacks,
         auditLogs,
         settledBookingIds,
         adminSettings,
@@ -677,6 +874,7 @@ export function DataProvider({ children }) {
         updateBooking,
         cancelBooking,
         rescheduleBooking,
+        createUserAccount,
         updateUser,
         toggleFavorite,
         addOffer,
@@ -688,6 +886,8 @@ export function DataProvider({ children }) {
         deleteReview,
         addDispute,
         resolveDispute,
+        addFeedback,
+        deleteFeedback,
         markBookingSettled,
         markAllNotificationsRead,
         updateAdminSettings,

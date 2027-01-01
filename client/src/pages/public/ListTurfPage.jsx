@@ -61,6 +61,7 @@ export default function ListTurfPage() {
 
     const saved = await addTurf({
       ownerId: user?._id,
+      ownerEmail: user?.email,
       name: form.name,
       location: form.location,
       locationPin: form.locationPin,

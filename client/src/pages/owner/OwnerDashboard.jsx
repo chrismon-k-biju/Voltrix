@@ -5,13 +5,30 @@ import { CalendarPlus, CalendarDays, CheckCircle2, XCircle, Star } from 'lucide-
 
 export default function OwnerDashboard() {
   const { activeTurf } = useOutletContext();
-  const { bookings } = useData();
+  const { bookings, reviews } = useData();
   const today = new Date().toISOString().split('T')[0];
 
   const turfBookings = bookings.filter((b) => !activeTurf || b.turfId === activeTurf._id);
+  const turfReviews = reviews.filter((r) => !activeTurf || r.turfId === activeTurf._id);
   const todaysBookings = turfBookings.filter((b) => b.date === today && b.bookingStatus !== 'Cancelled');
   const todaysRevenue = todaysBookings.reduce((sum, b) => sum + (Number(b.price) || 0), 0);
   const upcomingCount = turfBookings.filter((b) => b.date >= today && b.bookingStatus !== 'Cancelled').length;
+
+  const recentActivity = [
+    ...turfBookings.slice(0, 4).map((b) => ({
+      id: `act-b-${b._id}`,
+      type: b.bookingStatus === 'Cancelled' ? 'cancelled' : 'booking',
+      text:
+        b.bookingStatus === 'Cancelled'
+          ? `${b.customerName} cancelled slot on ${b.date} (${b.time}).`
+          : `${b.customerName} booked ${b.date} (${b.time}) — ₹${b.price}.`
+    })),
+    ...turfReviews.slice(0, 2).map((r) => ({
+      id: `act-r-${r.id}`,
+      type: 'review',
+      text: `${r.author} posted a ${r.rating}-star review: "${r.comment.slice(0, 60)}"`
+    }))
+  ];
 
   return (
     <div className="space-y-6">
@@ -76,20 +93,24 @@ export default function OwnerDashboard() {
 
         <div className="bg-white p-6 rounded-xl shadow-xs border">
           <h2 className="text-lg font-bold text-gray-900 mb-4">Recent Activity</h2>
-          <ul className="space-y-4 text-sm text-gray-700">
-            <li className="flex items-start gap-3">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-              <span>New booking confirmed for evening 6 PM – 7 PM slot.</span>
-            </li>
-            <li className="flex items-start gap-3">
-              <XCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
-              <span>Slot cancellation processed with automatic refund status.</span>
-            </li>
-            <li className="flex items-start gap-3">
-              <Star className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
-              <span>New 5-star review posted on your turf listing.</span>
-            </li>
-          </ul>
+          {recentActivity.length === 0 ? (
+            <p className="text-sm text-gray-500 py-6 text-center">No recent activity for this turf yet.</p>
+          ) : (
+            <ul className="space-y-4 text-sm text-gray-700">
+              {recentActivity.map((item) => (
+                <li key={item.id} className="flex items-start gap-3">
+                  {item.type === 'cancelled' ? (
+                    <XCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
+                  ) : item.type === 'review' ? (
+                    <Star className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+                  ) : (
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                  )}
+                  <span>{item.text}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
     </div>

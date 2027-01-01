@@ -156,6 +156,7 @@ export function downloadBookingReceipt(booking) {
     `Time Slot(s)  : ${Array.isArray(booking.slots) && booking.slots.length ? booking.slots.join(', ') : booking.time}`,
     `Total Amount  : INR ${booking.price}`,
     `Payment Type  : ${booking.paymentType || 'Full'}`,
+    booking.paymentMethod ? `Payment Method: ${String(booking.paymentMethod).toUpperCase()}${booking.paymentReference ? ` (${booking.paymentReference})` : ''}` : null,
     `Amount Paid   : INR ${booking.amountPaid ?? booking.price}`,
     booking.balanceDue > 0 ? `Balance Venue : INR ${booking.balanceDue}` : null,
     `Payment Status: ${booking.paymentStatus}`,

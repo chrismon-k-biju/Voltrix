@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { Eye, EyeOff, ArrowLeft } from 'lucide-react';
+import { Eye, EyeOff, ArrowLeft, Check, X } from 'lucide-react';
+import { checkPasswordStrength, validateStrongPassword, PASSWORD_RULE_LABELS } from '../../utils/validation';
 
 export default function AuthPage({ initialMode = 'login' }) {
   const [mode, setMode] = useState(initialMode); // 'login' | 'signup' | 'owner-signup' | 'forgot'
@@ -17,7 +18,7 @@ export default function AuthPage({ initialMode = 'login' }) {
     setMessage('');
   }, [initialMode]);
 
-  const { login, register } = useAuth();
+  const { login, register, resetPassword } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -36,7 +37,15 @@ export default function AuthPage({ initialMode = 'login' }) {
 
     if (mode === 'forgot') {
       if (!form.email) return setError('Please enter your registered email address.');
-      setMessage('Password reset instructions have been sent to ' + form.email);
+      setLoading(true);
+      try {
+        await resetPassword(form.email);
+        setMessage('Password reset instructions have been sent to ' + form.email);
+      } catch (err) {
+        setError(err.message || 'Unable to send reset email.');
+      } finally {
+        setLoading(false);
+      }
       return;
     }
 
@@ -46,6 +55,12 @@ export default function AuthPage({ initialMode = 'login' }) {
         const user = await login(form.email, form.password);
         redirectAfterAuth(user.role);
       } else {
+        const pwdErr = validateStrongPassword(form.password);
+        if (pwdErr) {
+          setError(pwdErr);
+          setLoading(false);
+          return;
+        }
         const role = mode === 'owner-signup' ? 'owner' : 'user';
         const user = await register({
           name: form.name,
@@ -58,19 +73,6 @@ export default function AuthPage({ initialMode = 'login' }) {
       }
     } catch (err) {
       setError(err.message || 'Authentication failed. Please check your credentials.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const quickDemoLogin = async (email) => {
-    setError('');
-    setLoading(true);
-    try {
-      const user = await login(email, 'demo123');
-      redirectAfterAuth(user.role);
-    } catch (err) {
-      setError(err.message);
     } finally {
       setLoading(false);
     }
@@ -221,6 +223,22 @@ export default function AuthPage({ initialMode = 'login' }) {
                     {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                   </button>
                 </div>
+                {(mode === 'signup' || mode === 'owner-signup') && (
+                  <ul className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-1 text-xs">
+                    {PASSWORD_RULE_LABELS.map(({ key, label }) => {
+                      const passed = checkPasswordStrength(form.password)[key];
+                      return (
+                        <li
+                          key={key}
+                          className={`flex items-center gap-1 ${passed ? 'text-emerald-700 font-medium' : 'text-gray-400'}`}
+                        >
+                          {passed ? <Check className="w-3.5 h-3.5 shrink-0" /> : <X className="w-3.5 h-3.5 shrink-0" />}
+                          {label}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </div>
             )}
 
@@ -269,38 +287,6 @@ export default function AuthPage({ initialMode = 'login' }) {
               </button>
             )}
           </form>
-
-          {/* Quick Demo Access */}
-          {mode === 'login' && (
-            <div className="mt-8 pt-6 border-t border-gray-200">
-              <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 text-center mb-3">
-                Quick Demo Login
-              </p>
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => quickDemoLogin('user@voltrix.com')}
-                  className="py-2 px-3 rounded-lg bg-gray-100 hover:bg-gray-200 text-xs font-semibold text-gray-800 cursor-pointer"
-                >
-                  Player
-                </button>
-                <button
-                  type="button"
-                  onClick={() => quickDemoLogin('owner@voltrix.com')}
-                  className="py-2 px-3 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-800 cursor-pointer"
-                >
-                  Turf Owner
-                </button>
-                <button
-                  type="button"
-                  onClick={() => quickDemoLogin('admin@voltrix.com')}
-                  className="py-2 px-3 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-xs font-semibold text-indigo-800 cursor-pointer"
-                >
-                  Admin
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       </div>
     </div>

@@ -2,8 +2,16 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
+import { useData } from '../../context/DataContext';
 
 export default function AboutPage() {
+  const { turfs, bookings, reviews, adminSettings } = useData();
+  const activeTurfs = turfs.filter((t) => t.status !== 'Inactive').length;
+  const avgRating =
+    reviews.length > 0
+      ? (reviews.reduce((sum, r) => sum + (Number(r.rating) || 5), 0) / reviews.length).toFixed(1)
+      : '4.9';
+  const cityCount = (adminSettings?.cities || []).length;
   return (
     <div className="min-h-screen flex flex-col bg-white">
       <Navbar />
@@ -46,10 +54,10 @@ export default function AboutPage() {
           <h2 className="text-3xl font-bold text-gray-900 mb-8">VolTrix by the Numbers</h2>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
             {[
-              { number: '10+', label: 'Districts Covered in Kerala' },
-              { number: '50+', label: 'Verified Sports Arenas' },
-              { number: '10k+', label: 'Completed Turf Bookings' },
-              { number: '4.9/5', label: 'Average Player Rating' }
+              { number: `${cityCount || 6}+`, label: 'Cities Covered in Kerala' },
+              { number: `${activeTurfs}`, label: 'Verified Sports Arenas' },
+              { number: `${bookings.length}`, label: 'Turf Bookings Recorded' },
+              { number: `${avgRating}/5`, label: 'Average Player Rating' }
             ].map((stat, i) => (
               <div key={i} className="bg-gray-50 border border-gray-100 rounded-2xl p-6 text-center">
                 <p className="text-3xl font-extrabold text-emerald-700">{stat.number}</p>

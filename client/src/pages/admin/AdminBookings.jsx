@@ -8,6 +8,7 @@ export default function AdminBookings() {
   const [statusFilter, setStatusFilter] = useState('All');
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [createError, setCreateError] = useState('');
 
   const [newForm, setNewForm] = useState({
     turfId: turfs[0]?._id || '',
@@ -34,15 +35,20 @@ export default function AdminBookings() {
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    const turf = turfs.find((t) => t._id === newForm.turfId);
-    await addBooking({
-      ...newForm,
-      turfName: turf?.name || 'Turf',
-      price: Number(newForm.price),
-      bookingStatus: 'Confirmed'
-    });
-    setShowCreate(false);
-    setNewForm({ ...newForm, customerName: '', customerPhone: '' });
+    setCreateError('');
+    try {
+      const turf = turfs.find((t) => t._id === newForm.turfId);
+      await addBooking({
+        ...newForm,
+        turfName: turf?.name || 'Turf',
+        price: Number(newForm.price),
+        bookingStatus: 'Confirmed'
+      });
+      setShowCreate(false);
+      setNewForm({ ...newForm, customerName: '', customerPhone: '' });
+    } catch (err) {
+      setCreateError(err.message || 'Could not create booking.');
+    }
   };
 
   return (
@@ -158,6 +164,15 @@ export default function AdminBookings() {
               <div className="flex justify-between"><dt className="text-gray-500">Time</dt><dd>{selectedBooking.time}</dd></div>
               <div className="flex justify-between"><dt className="text-gray-500">Price</dt><dd className="font-bold text-emerald-700">₹{selectedBooking.price}</dd></div>
               <div className="flex justify-between"><dt className="text-gray-500">Payment</dt><dd>{selectedBooking.paymentStatus}</dd></div>
+              {selectedBooking.paymentMethod && (
+                <div className="flex justify-between">
+                  <dt className="text-gray-500">Method</dt>
+                  <dd className="uppercase text-right">
+                    {selectedBooking.paymentMethod}
+                    {selectedBooking.paymentReference ? ` (${selectedBooking.paymentReference})` : ''}
+                  </dd>
+                </div>
+              )}
               <div className="flex justify-between"><dt className="text-gray-500">Status</dt><dd>{selectedBooking.bookingStatus}</dd></div>
             </dl>
           </div>
@@ -173,6 +188,9 @@ export default function AdminBookings() {
               <button onClick={() => setShowCreate(false)} className="text-gray-400 hover:text-gray-700 cursor-pointer"><X className="w-5 h-5" /></button>
             </div>
             <form onSubmit={handleCreate} className="space-y-3">
+              {createError && (
+                <p className="p-2.5 rounded-lg bg-red-50 text-red-700 text-xs font-medium">{createError}</p>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1">Turf</label>
                 <select
